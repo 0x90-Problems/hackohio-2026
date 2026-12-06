@@ -1,0 +1,5 @@
+# Planning site only. Exact pins. Not the NutShell runtime.
+# mkdocs-material 9.6.22 matches Buc2AgentTerraform/requirements-docs.txt.
+# mkdocs 1.6.1 is the generator that release of Material expects.
+mkdocs==1.6.1
+mkdocs-material==9.6.22

@@ -11,3 +11,4 @@ node_modules/
 /site-docs/site/
 /site-docs/.venv/
 /site-docs/.cache/
+/site/
