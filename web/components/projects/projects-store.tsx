@@ -819,13 +819,14 @@ function useProjectsState() {
     persistTicket(ticketKey)
   }
 
-  function setReviewer(ticketKey: string, reviewer_id: string) {
+  // The whole list of reviewers, in order; [] clears. names are for the local changelog line.
+  function setReviewers(ticketKey: string, reviewer_ids: string[], names: string[] = reviewer_ids) {
     setTickets((current) =>
       current.map((ticket) => {
         if (ticket.key !== ticketKey) return ticket
-        if (reviewer_id) return { ...ticket, reviewer_id }
-        const next = { ...ticket }
-        delete next.reviewer_id
+        const next = { ...ticket, reviewer_ids }
+        if (reviewer_ids.length > 0) next.reviewer_id = reviewer_ids[0]
+        else delete next.reviewer_id
         return next
       })
     )
@@ -834,7 +835,7 @@ function useProjectsState() {
       action: EVENT_ACTIONS.TICKET_UPDATED,
       ticket_key: ticketKey,
       actor: me,
-      details: { body: reviewer_id ? `Reviewer: ${reviewer_id}` : "Reviewer cleared" },
+      details: { body: names.length === 0 ? "Reviewers cleared" : names.length === 1 ? `Reviewer: ${names[0]}` : `Reviewers: ${names.join(", ")}` },
       created_at: now(),
     })
   }
@@ -1092,7 +1093,7 @@ function useProjectsState() {
     setTicketDates,
     setProjectFields,
     setTicketField,
-    setReviewer,
+    setReviewers,
     approveClose,
     sendBackClose,
     deleteTicket: removeTicket,

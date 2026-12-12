@@ -47,6 +47,9 @@ import { ExternalLinkIcon, HistoryIcon } from "@/components/icons"
 import { commitUrl } from "@/lib/commit-links"
 import { EmptyState } from "@/components/illustrations"
 import { MarkdownView } from "@/components/markdown-view"
+import { PeoplePicker } from "@/components/people/people-picker"
+import { peopleFor } from "@/components/people/person-chip"
+import { reviewersOf } from "@/lib/approval"
 
 const CONNECTION_LABELS = {
   [AGENT_CONNECTION.MCP]: "MCP",
@@ -61,7 +64,7 @@ export type TicketActions = {
   onColorChange: (ticketKey: string, color?: CategoryColor) => void
   onDueDateChange: (ticketKey: string, dueDate: string) => void
   onStartDateChange: (ticketKey: string, startDate: string) => void
-  onReviewerChange: (ticketKey: string, reviewerId: string) => void
+  onReviewersChange: (ticketKey: string, reviewerIds: string[], names: string[]) => void
   onDelete: (ticketKey: string) => void
 }
 
@@ -146,7 +149,7 @@ function TicketDetail({
   onColorChange,
   onDueDateChange,
   onStartDateChange,
-  onReviewerChange,
+  onReviewersChange,
   onDelete,
 }: {
   ticket: Ticket
@@ -236,7 +239,7 @@ function TicketDetail({
         <ApprovalPanel
           ticket={ticket}
           categories={categories}
-          reviewerName={ticket.reviewer_id ? reviewerOptions.find((person) => person._id === ticket.reviewer_id)?.name : undefined}
+          reviewerName={reviewersOf(ticket).length > 0 ? peopleFor(reviewersOf(ticket), reviewerOptions).map((person) => person.name).join(" or ") : undefined}
         />
       </DialogHeader>
 
@@ -339,21 +342,15 @@ function TicketDetail({
             </div>
           </dd>
 
-          <dt className="text-muted-foreground">Reviewer</dt>
+          <dt className="self-start pt-1.5 text-muted-foreground">Reviewers</dt>
           <dd>
-            <select
-              aria-label="Reviewer"
-              className="h-8 max-w-full rounded-md border bg-background px-2 text-sm"
-              value={ticket.reviewer_id ?? ""}
-              onChange={(event) => onReviewerChange(ticket.key, event.target.value)}
-            >
-              <option value="">None</option>
-              {reviewerOptions.map((user) => (
-                <option key={user._id} value={user._id}>
-                  {user.name}
-                </option>
-              ))}
-            </select>
+            <PeoplePicker
+              label="Reviewers"
+              value={reviewersOf(ticket)}
+              people={reviewerOptions}
+              empty="None"
+              onChange={(ids) => onReviewersChange(ticket.key, ids, peopleFor(ids, reviewerOptions).map((person) => person.name))}
+            />
           </dd>
           <dt className="text-muted-foreground">Start date</dt>
           <dd>

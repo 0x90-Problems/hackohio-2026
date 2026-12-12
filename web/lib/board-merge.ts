@@ -77,6 +77,12 @@ function stringFields(value: unknown): Record<string, string> | undefined {
   return Object.keys(fields).length > 0 ? fields : undefined
 }
 
+// reviewer_ids as strings, else the single reviewer_id older records have; undefined for none.
+function reviewerIds(ticket: Record<string, unknown>): string[] | undefined {
+  const list = Array.isArray(ticket.reviewer_ids) ? ticket.reviewer_ids.filter((id): id is string => typeof id === "string" && id !== "") : typeof ticket.reviewer_id === "string" && ticket.reviewer_id ? [ticket.reviewer_id] : []
+  return list.length > 0 ? [...new Set(list)] : undefined
+}
+
 function commitsOf(value: unknown): Ticket["linked_commits"] {
   if (!Array.isArray(value)) return []
   return value.flatMap((item) => {
@@ -129,6 +135,7 @@ function ticketFrom(value: unknown, users: NamedUser[], agents: NamedAgent[]): T
     status: text(ticket.status) ?? "backlog",
     created_by: withName(createdBy, users, agents),
     ...(text(ticket.reviewer_id) ? { reviewer_id: text(ticket.reviewer_id) } : {}),
+    ...(reviewerIds(ticket) ? { reviewer_ids: reviewerIds(ticket) } : {}),
     linked_commits: commitsOf(ticket.linked_commits),
     ...(text(ticket.owner_id) ? { owner_id: text(ticket.owner_id) } : {}),
     ...(text(ticket.start_date) ? { start_date: text(ticket.start_date) } : {}),
@@ -314,6 +321,7 @@ export function mergeBoardRecords(
     if (!existing.created_by.name && ticket.created_by.name) existing.created_by = ticket.created_by
     else existing.created_by = withName(existing.created_by, users, agents)
     if (ticket.reviewer_id && !existing.reviewer_id) existing.reviewer_id = ticket.reviewer_id
+    if (ticket.reviewer_ids && !existing.reviewer_ids) existing.reviewer_ids = ticket.reviewer_ids
     if (ticket.start_date && !existing.start_date) existing.start_date = ticket.start_date
     if (ticket.due_date && !existing.due_date) existing.due_date = ticket.due_date
   }

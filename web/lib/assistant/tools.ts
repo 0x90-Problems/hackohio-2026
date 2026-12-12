@@ -17,6 +17,7 @@ import {
   currentUser,
 } from "@/lib/mock-data"
 import { categoryName } from "@/lib/categories"
+import { reviewersOf } from "@/lib/approval"
 
 // Everything the assistant acts as: an agent acting for the signed-in person
 // (the demo user when nobody is signed in)
@@ -165,6 +166,7 @@ function describeTicket(t: Ticket, categories: Category[]) {
     tags: t.tags ?? [],
     created_by: t.created_by,
     reviewer_id: t.reviewer_id ?? null,
+    reviewer_ids: reviewersOf(t),
   }
 }
 
