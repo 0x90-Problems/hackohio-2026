@@ -4,7 +4,8 @@
  *
  * A project keeps `field_defs` ({ id, name, type, options }) and, for older readers, `fields`
  * (the names in order). A ticket keeps its values in `field_values`, by field id, so renaming a
- * field keeps its values. Every value is a string; an empty one clears the cell.
+ * field keeps its values. Every value is a string; an empty one clears the cell. A person field
+ * holds one or more user ids, comma-separated (personIds reads them).
  *
  * Dependency-free so the web app can keep an identical copy (web/lib/table-fields.ts in the web
  * app; src/table-fields.ts in the board backend).
@@ -27,7 +28,7 @@ export const FIELD_TYPE_LABELS: Record<FieldType, string> = {
   number: "Number",
   date: "Date",
   countdown: "Countdown",
-  person: "Person",
+  person: "People",
   select: "Single select",
   checkbox: "Checkbox",
   link: "Link",
@@ -38,7 +39,7 @@ export const FIELD_TYPE_HINTS: Record<FieldType, string> = {
   number: "A number, such as an estimate.",
   date: "A day (YYYY-MM-DD).",
   countdown: "A day to count down to; shows days left or overdue.",
-  person: "Someone in your organization.",
+  person: "One or more people in your organization.",
   select: "One of a list of options you set.",
   checkbox: "Done or not done.",
   link: "An https link.",
@@ -51,6 +52,7 @@ export const MAX_FIELD_NAME = 40;
 export const MAX_OPTIONS = 30;
 export const MAX_OPTION = 40;
 export const MAX_TEXT_VALUE = 500;
+export const MAX_PEOPLE = 20;
 const ID = /^f_[a-z0-9_]{1,40}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const TYPES = new Set<string>(Object.values(FIELD_TYPES));
@@ -157,6 +159,7 @@ export function checkFieldValue(field: FieldDef, raw: unknown, isPerson: (id: st
   if (raw === null || raw === undefined) return "";
   if (field.type === FIELD_TYPES.CHECKBOX && typeof raw === "boolean") return raw ? "true" : "";
   if (field.type === FIELD_TYPES.NUMBER && typeof raw === "number") raw = String(raw);
+  if (field.type === FIELD_TYPES.PERSON && Array.isArray(raw) && raw.every((item) => typeof item === "string")) raw = raw.join(",");
   if (typeof raw !== "string") fail(`${field.name}: the value must be text`);
   const value = (raw as string).trim();
   if (value === "") return "";
@@ -174,9 +177,12 @@ export function checkFieldValue(field: FieldDef, raw: unknown, isPerson: (id: st
     case FIELD_TYPES.COUNTDOWN:
       if (!isDay(value)) fail(`${field.name}: must be a day as YYYY-MM-DD`);
       return value;
-    case FIELD_TYPES.PERSON:
-      if (!isPerson(value)) fail(`${field.name}: ${value} isn't someone in your organization`);
-      return value;
+    case FIELD_TYPES.PERSON: {
+      const ids = personIds(value);
+      if (ids.length > MAX_PEOPLE) fail(`${field.name}: at most ${MAX_PEOPLE} people`);
+      for (const id of ids) if (!isPerson(id)) fail(`${field.name}: ${id} isn't someone in your organization`);
+      return ids.join(",");
+    }
     case FIELD_TYPES.SELECT: {
       const match = (field.options ?? []).find((option) => option.toLowerCase() === value.toLowerCase());
       if (!match) fail(`${field.name}: must be one of ${(field.options ?? []).join(", ")}`);
@@ -198,6 +204,11 @@ export function checkFieldValue(field: FieldDef, raw: unknown, isPerson: (id: st
     }
   }
   return fail(`${field.name}: unknown type`);
+}
+
+/** The user ids in a person field's value, in order, each once. */
+export function personIds(value: string): string[] {
+  return [...new Set(value.split(",").map((id) => id.trim()).filter(Boolean))];
 }
 
 /** Finds a field by id or (case-insensitive) name. */
