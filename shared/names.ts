@@ -240,6 +240,7 @@ export const MCP_TOOLS = {
   SET_TICKET_FIELDS: "set_ticket_fields",
   RECOMMEND_ACTION: "recommend_action",
   LIST_MY_RECOMMENDATIONS: "list_my_recommendations",
+  CHECK_INBOX: "check_inbox",
   WB_LIST_BOARDS: "wb_list_boards",
   WB_CREATE_BOARD: "wb_create_board",
   WB_READ_BOARD: "wb_read_board",
