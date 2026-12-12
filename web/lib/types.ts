@@ -103,7 +103,10 @@ export type Ticket = {
   tags?: string[]
   status: string
   created_by: Actor
+  // The first of reviewer_ids, as the board also sends it for older clients.
   reviewer_id?: string
+  // Everyone asked to review, in order (reviewersOf in lib/approval.ts reads either field).
+  reviewer_ids?: string[]
   linked_commits?: LinkedCommit[]
   owner_id?: string
   // YYYY-MM-DD. Where the ticket starts on a roadmap timeline; due_date is where it ends.

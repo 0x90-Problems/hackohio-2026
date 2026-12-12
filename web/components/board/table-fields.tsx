@@ -19,7 +19,6 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Textarea } from "@/components/ui/textarea"
 import {
   FIELD_TYPES,
@@ -34,7 +33,9 @@ import {
 } from "@/lib/table-fields"
 
 /** Someone a Person field can name: the org's people from the board. */
-export type Person = { _id: string; name: string }
+export type { Person } from "@/components/people/person-chip"
+import type { Person } from "@/components/people/person-chip"
+import { PeoplePicker } from "@/components/people/people-picker"
 import { cn } from "@/lib/utils"
 
 export type FieldDraft = { id?: string; name: string; type: FieldType; options?: string[] }
@@ -184,7 +185,7 @@ export function FieldCell({
     case FIELD_TYPES.CHECKBOX:
       return <Checkbox aria-label={label} checked={value === "true"} onCheckedChange={(checked) => onChange(checked === true ? "true" : "")} />
     case FIELD_TYPES.PERSON:
-      return <PeopleCell label={label} value={value} people={users} onChange={(next) => commit(next)} />
+      return <PeoplePicker label={label} value={personIds(value)} people={users} compact onChange={(ids) => commit(ids.join(","))} />
     case FIELD_TYPES.SELECT: {
       const choices = (field.options ?? []).map((option) => ({ value: option, label: option }))
       return (
@@ -243,46 +244,4 @@ export function FieldCell({
       )
     }
   }
-}
-
-/** A person field: one or more people, picked from a list with checkboxes. */
-function PeopleCell({ label, value, people, onChange }: { label: string; value: string; people: Person[]; onChange: (value: string) => void }) {
-  const ids = personIds(value)
-  const nameOf = (id: string) => people.find((person) => person._id === id)?.name ?? id
-  const toggle = (id: string) => onChange((ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id]).join(","))
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <button type="button" aria-label={label} className={cn(control, "flex h-auto min-h-8 flex-wrap items-center gap-1 py-1 text-left")}>
-          {ids.length === 0 ? (
-            <span className="text-muted-foreground">—</span>
-          ) : (
-            ids.map((id) => (
-              <span key={id} data-slot="person-chip" className="rounded-full bg-muted px-2 py-0.5 text-xs">
-                {nameOf(id)}
-              </span>
-            ))
-          )}
-        </button>
-      </PopoverTrigger>
-      <PopoverContent align="start" className="w-64 p-1">
-        <ul role="group" aria-label={label} className="max-h-64 overflow-y-auto">
-          {people.map((person) => (
-            <li key={person._id}>
-              <label className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-muted">
-                <Checkbox checked={ids.includes(person._id)} onCheckedChange={() => toggle(person._id)} aria-label={person.name} />
-                {person.name}
-              </label>
-            </li>
-          ))}
-          {people.length === 0 ? <li className="px-2 py-1.5 text-sm text-muted-foreground">No people to pick yet.</li> : null}
-        </ul>
-        {ids.length > 0 ? (
-          <Button type="button" variant="ghost" size="sm" className="mt-1 w-full" onClick={() => onChange("")}>
-            Clear
-          </Button>
-        ) : null}
-      </PopoverContent>
-    </Popover>
-  )
 }

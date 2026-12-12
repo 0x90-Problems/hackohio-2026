@@ -41,6 +41,7 @@ export async function POST(request: Request) {
       label?: string
       status?: string
       reviewer_id?: string
+      reviewer_ids?: string[]
       start_date?: string
       due_date?: string
       project_key?: string
@@ -124,7 +125,7 @@ export async function POST(request: Request) {
     return forward("/tickets", "POST", {
       title: ticket.title,
       ...(ticket.label ? { label: ticket.label } : {}),
-      ...(ticket.reviewer_id ? { reviewer_id: ticket.reviewer_id } : {}),
+      ...(ticket.reviewer_ids?.length ? { reviewer_ids: ticket.reviewer_ids } : ticket.reviewer_id ? { reviewer_id: ticket.reviewer_id } : {}),
       ...(ticket.start_date ? { start_date: ticket.start_date } : {}),
       ...(ticket.due_date ? { due_date: ticket.due_date } : {}),
       ...(ticket.project_key ? { project: ticket.project_key } : {}),
@@ -139,7 +140,8 @@ export async function POST(request: Request) {
         ...(ticket.title !== undefined ? { title: ticket.title } : {}),
         ...(ticket.label !== undefined ? { label: ticket.label } : {}),
         ...(ticket.status !== undefined ? { status: ticket.status } : {}),
-        ...(ticket.reviewer_id !== undefined ? { reviewer_id: ticket.reviewer_id } : {}),
+        // The whole list when the page has one ([] clears); else the single reviewer older pages send.
+        ...(Array.isArray(ticket.reviewer_ids) ? { reviewer_ids: ticket.reviewer_ids } : ticket.reviewer_id !== undefined ? { reviewer_id: ticket.reviewer_id } : {}),
         ...(ticket.start_date !== undefined ? { start_date: ticket.start_date } : {}),
         ...(ticket.due_date !== undefined ? { due_date: ticket.due_date } : {}),
       })

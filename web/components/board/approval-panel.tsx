@@ -120,7 +120,7 @@ export function ApprovalPanel({
 
       {role === "wait" && (
         <p className="text-sm text-muted-foreground">
-          {reviewerName ? `${reviewerName} approves this one, as its reviewer.` : "The ticket's reviewer approves this one."}
+          {reviewerName ? `${reviewerName} approves this one, as ${reviewerName.includes(" or ") ? "a reviewer" : "its reviewer"}.` : "The ticket's reviewer approves this one."}
         </p>
       )}
     </div>

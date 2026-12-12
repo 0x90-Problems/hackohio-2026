@@ -6,20 +6,27 @@ import type { Ticket } from "@/lib/types"
 
 type Viewer = { id: string; admin: boolean }
 
+/** A ticket's reviewers: reviewer_ids, or the single reviewer_id older records and sample data have. */
+export function reviewersOf(ticket: { reviewer_id?: string; reviewer_ids?: readonly string[] }): string[] {
+  if (Array.isArray(ticket.reviewer_ids)) return [...ticket.reviewer_ids]
+  return ticket.reviewer_id ? [ticket.reviewer_id] : []
+}
+
 /**
  * "answer": may approve or send it back. "withdraw": they asked, so someone else approves.
- * "wait": a reviewer is set and it isn't them. null: nothing is waiting.
+ * "wait": reviewers are set and they aren't one. null: nothing is waiting.
  */
-export function approvalRole(ticket: Pick<Ticket, "approval_request" | "reviewer_id">, viewer: Viewer) {
+export function approvalRole(ticket: Pick<Ticket, "approval_request" | "reviewer_id" | "reviewer_ids">, viewer: Viewer) {
   const request = ticket.approval_request
   if (!request) return null
   if (request.by.id === viewer.id) return "withdraw" as const
-  if (ticket.reviewer_id && ticket.reviewer_id !== viewer.id && !viewer.admin) return "wait" as const
+  const reviewers = reviewersOf(ticket)
+  if (reviewers.length > 0 && !reviewers.includes(viewer.id) && !viewer.admin) return "wait" as const
   return "answer" as const
 }
 
 /** Closes waiting on this person, newest request first. */
-export function approvalsWaitingOn<T extends Pick<Ticket, "approval_request" | "reviewer_id">>(tickets: readonly T[], viewer: Viewer): T[] {
+export function approvalsWaitingOn<T extends Pick<Ticket, "approval_request" | "reviewer_id" | "reviewer_ids">>(tickets: readonly T[], viewer: Viewer): T[] {
   return tickets
     .filter((ticket) => approvalRole(ticket, viewer) === "answer")
     .sort((a, b) => (b.approval_request?.at.getTime() ?? 0) - (a.approval_request?.at.getTime() ?? 0))

@@ -61,6 +61,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { reviewersOf } from "@/lib/approval"
 
 type Filter = "all" | "humans" | "agents"
 
@@ -234,13 +235,13 @@ export function BoardView({ projectKey }: { projectKey: string }) {
                       t.key,
                       t.title,
                       people.find((user) => user._id === (t.created_by.type === ACTOR_TYPES.AGENT ? t.created_by.acting_for : t.created_by.id))?.name,
-                      t.reviewer_id ? people.find((user) => user._id === t.reviewer_id)?.name : undefined,
+                      ...reviewersOf(t).map((id) => people.find((user) => user._id === id)?.name),
                     ].filter((item): item is string => Boolean(item)).join(" "),
                     keywords: [
                       t.title,
                       ...(t.tags ?? []),
                       people.find((user) => user._id === (t.created_by.type === ACTOR_TYPES.AGENT ? t.created_by.acting_for : t.created_by.id))?.name,
-                      t.reviewer_id ? people.find((user) => user._id === t.reviewer_id)?.name : undefined,
+                      ...reviewersOf(t).map((id) => people.find((user) => user._id === id)?.name),
                     ].filter((item): item is string => Boolean(item)),
                     label: (
                       <>
@@ -559,7 +560,7 @@ export function BoardView({ projectKey }: { projectKey: string }) {
         onColorChange={store.setTicketColor}
         onDueDateChange={store.setDueDate}
         onStartDateChange={store.setStartDate}
-        onReviewerChange={store.setReviewer}
+        onReviewersChange={store.setReviewers}
         onDelete={store.deleteTicket}
       />
 

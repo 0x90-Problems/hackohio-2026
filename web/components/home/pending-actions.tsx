@@ -4,7 +4,7 @@ import Link from "next/link"
 
 import { TICKET_STATUS } from "@/shared/names"
 import type { Ticket } from "@/lib/types"
-import { approvalsWaitingOn } from "@/lib/approval"
+import { approvalsWaitingOn, reviewersOf } from "@/lib/approval"
 import { useAuthUser } from "@/components/auth/auth-gate"
 import { useProjects } from "@/components/projects/projects-store"
 import { ActorBadge } from "@/components/actor-badge"
@@ -30,7 +30,7 @@ function normalizeStatus(status: string) {
 export function pendingReviewTickets(tickets: Ticket[], userId: string) {
   return tickets
     .filter((ticket) => normalizeStatus(ticket.status) === TICKET_STATUS.IN_REVIEW)
-    .filter((ticket) => !ticket.reviewer_id || ticket.reviewer_id === userId)
+    .filter((ticket) => reviewersOf(ticket).length === 0 || reviewersOf(ticket).includes(userId))
     .sort((a, b) => b.created_at.getTime() - a.created_at.getTime())
 }
 
