@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 import { Geist_Mono, Inter, Lato } from "next/font/google"
 
 import "./globals.css"
-import { AppHeader } from "@/components/app-header"
+import { AppShell } from "@/components/app-shell"
 import { AuthGate } from "@/components/auth/auth-gate"
 import { ChatDock } from "@/components/assistant/chat-dock"
 import { OrgGate } from "@/components/org/org-onboarding"
@@ -62,13 +62,15 @@ export default function RootLayout({
         <ThemeProvider defaultTheme="light" enableSystem={false}>
           <TooltipProvider>
             <AuthGate>
-              <AppHeader />
               {/* One shared store for every page, so board changes (by people or
                   the chat assistant) survive moving between pages */}
               <ProjectsProvider>
                 <ProfileDialogProvider>
-                  {/* NEXT_PUBLIC_MULTI_ORG: someone in no org gets onboarding. Off: children as is. */}
-                  <OrgGate>{children}</OrgGate>
+                  {/* Header + left navigation around signed-in pages (the navigation reads the projects). */}
+                  <AppShell>
+                    {/* NEXT_PUBLIC_MULTI_ORG: someone in no org gets onboarding. Off: children as is. */}
+                    <OrgGate>{children}</OrgGate>
+                  </AppShell>
                   <ChatDock />
                 </ProfileDialogProvider>
               </ProjectsProvider>

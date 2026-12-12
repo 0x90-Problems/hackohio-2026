@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, type ReactNode } from "react"
+import { useState, useSyncExternalStore, type ReactNode } from "react"
 import type { Category, ProjectLayout, Ticket } from "@/lib/types"
 import type { FieldDef } from "@/lib/table-fields"
 import type { FieldDraft, Person } from "@/components/board/table-fields"
@@ -9,7 +9,6 @@ import { DeleteCardButton } from "@/components/board/delete-card-button"
 import { TableView } from "@/components/board/table-view"
 import { TimelineView } from "@/components/board/timeline-view"
 import { Button } from "@/components/ui/button"
-import { cn } from "@/lib/utils"
 
 // Changelog is every project's last tab: the board's activity, newest first.
 export type ProjectView = "board" | "table" | "calendar" | "timeline" | "changelog"
@@ -30,7 +29,48 @@ export type ProjectFilters = {
   owner: string
 }
 
-const VIEW_LABELS: Record<ProjectView, string> = {
+// The view each project shows (Board, Table...), shared by the left navigation and the project
+// page and kept for the tab (sessionStorage), so opening and closing a ticket keeps it.
+const VIEW_KEY = "nutshell.projectView."
+const viewListeners = new Set<() => void>()
+const viewCache = new Map<string, string | null>()
+
+function storedView(projectKey: string): string | null {
+  if (!viewCache.has(projectKey)) {
+    let saved: string | null = null
+    try {
+      saved = sessionStorage.getItem(VIEW_KEY + projectKey)
+    } catch {
+      saved = null
+    }
+    viewCache.set(projectKey, saved)
+  }
+  return viewCache.get(projectKey) ?? null
+}
+
+export function setProjectView(projectKey: string, view: ProjectView) {
+  viewCache.set(projectKey, view)
+  try {
+    sessionStorage.setItem(VIEW_KEY + projectKey, view)
+  } catch {
+    // Private windows can refuse storage; the view still changes for this page.
+  }
+  for (const listener of viewListeners) listener()
+}
+
+function subscribeViews(listener: () => void) {
+  viewListeners.add(listener)
+  return () => viewListeners.delete(listener)
+}
+
+/** The project's current view: the one picked last, if this layout has it, else the layout's default. */
+export function useProjectView(projectKey: string, layout: ProjectLayout | undefined): ProjectView {
+  const saved = useSyncExternalStore(subscribeViews, () => storedView(projectKey), () => null)
+  const options = projectViewOptions(layout)
+  return saved && (options as string[]).includes(saved) ? (saved as ProjectView) : defaultProjectView(layout)
+}
+
+export const VIEW_LABELS: Record<ProjectView, string> = {
   board: "Board",
   table: "Table",
   calendar: "Calendar",
@@ -58,10 +98,8 @@ export function ProjectViews({
   tickets,
   categories,
   fields,
-  layout,
   owners,
   view,
-  onViewChange,
   filters,
   onFiltersChange,
   onOpenTicket,
@@ -76,10 +114,8 @@ export function ProjectViews({
   tickets: Ticket[]
   categories: Category[]
   fields: FieldDef[]
-  layout?: ProjectLayout
   owners: Person[]
   view: ProjectView
-  onViewChange: (view: ProjectView) => void
   filters: ProjectFilters
   onFiltersChange: (filters: ProjectFilters) => void
   onOpenTicket: (ticket: Ticket) => void
@@ -92,52 +128,12 @@ export function ProjectViews({
   changelog: ReactNode
 }) {
   const filteredTickets = filterProjectTickets(tickets, filters)
-  const options = projectViewOptions(layout)
 
   return (
     <section className="flex min-w-0 flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div
-          role="tablist"
-          aria-label="Project views"
-          className="flex flex-wrap gap-1 rounded-lg border bg-muted/40 p-1"
-          onKeyDown={(event) => {
-            const current = Math.max(0, options.indexOf(view))
-            let next = current
-            if (event.key === "ArrowRight")
-              next = (current + 1) % options.length
-            if (event.key === "ArrowLeft")
-              next = (current - 1 + options.length) % options.length
-            if (event.key === "Home") next = 0
-            if (event.key === "End") next = options.length - 1
-            if (next !== current) {
-              event.preventDefault()
-              const nextView = options[next]
-              onViewChange(nextView)
-              document.getElementById(`project-view-${nextView}`)?.focus()
-            }
-          }}
-        >
-          {options.map((option) => (
-            <button
-              key={option}
-              id={`project-view-${option}`}
-              type="button"
-              role="tab"
-              aria-selected={view === option}
-              tabIndex={view === option ? 0 : -1}
-              onClick={() => onViewChange(option)}
-              className={cn(
-                "rounded-md px-3 py-1.5 text-sm transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none",
-                view === option
-                  ? "bg-background font-medium text-foreground shadow-xs"
-                  : "text-muted-foreground hover:text-foreground"
-              )}
-            >
-              {VIEW_LABELS[option]}
-            </button>
-          ))}
-        </div>
+        {/* Views are picked in the left navigation's project section. */}
+        <h2 className="text-sm font-medium text-muted-foreground">{VIEW_LABELS[view]}</h2>
         {view !== "changelog" && (
         <label className="flex items-center gap-2 text-sm">
           Filter by owner

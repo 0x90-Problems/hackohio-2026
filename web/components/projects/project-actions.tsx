@@ -1,7 +1,7 @@
 "use client"
 
-import { useState } from "react"
-import { ArchiveIcon, ArrowRightIcon, MoreHorizontalIcon, ShieldCheckIcon, Trash2Icon } from "@/components/icons"
+import { useState, type ReactNode } from "react"
+import { ArchiveIcon, ArchiveRestoreIcon, ArrowRightIcon, MoreHorizontalIcon, ShieldCheckIcon, Trash2Icon } from "@/components/icons"
 
 import { APPROVAL_MODE_LABELS, APPROVAL_MODES, type ApprovalMode } from "@/shared/names"
 import type { Project } from "@/lib/types"
@@ -24,48 +24,34 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 
-export function ProjectActions({
-  project,
-  onGone,
-}: {
-  project: Project
-  onGone?: () => void
-}) {
+export type ProjectSetting = {
+  id: "archive" | "approval" | "move" | "delete"
+  label: string
+  icon: typeof ArchiveIcon
+  onSelect: () => void
+  destructive?: boolean
+}
+
+/**
+ * A project's settings (archive, approval to close, change team, delete) and the dialogs they open.
+ * The projects list shows them in a card's "..." menu, the left navigation in its project section.
+ */
+export function useProjectSettings(project: Project, onGone?: () => void): { items: ProjectSetting[]; dialogs: ReactNode } {
   const { archiveProject, deleteProject } = useProjects()
   const move = useProjectMove(project)
   const [confirming, setConfirming] = useState(false)
   const [moving, setMoving] = useState(false)
   const [approving, setApproving] = useState(false)
 
-  return (
+  const items: ProjectSetting[] = [
+    { id: "archive", label: project.archived ? "Restore" : "Archive", icon: project.archived ? ArchiveRestoreIcon : ArchiveIcon, onSelect: () => archiveProject(project.key, !project.archived) },
+    { id: "approval", label: "Approval to close", icon: ShieldCheckIcon, onSelect: () => setApproving(true) },
+    ...(move ? [{ id: "move" as const, label: "Change team", icon: ArrowRightIcon, onSelect: () => setMoving(true) }] : []),
+    { id: "delete", label: "Delete", icon: Trash2Icon, onSelect: () => setConfirming(true), destructive: true },
+  ]
+
+  const dialogs = (
     <>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" aria-label={`Actions for ${project.name}`}>
-            <MoreHorizontalIcon aria-hidden="true" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem onSelect={() => archiveProject(project.key, !project.archived)}>
-            <ArchiveIcon aria-hidden="true" />
-            {project.archived ? "Restore" : "Archive"}
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => setApproving(true)}>
-            <ShieldCheckIcon aria-hidden="true" />
-            Approval to close
-          </DropdownMenuItem>
-          {move && (
-            <DropdownMenuItem onSelect={() => setMoving(true)}>
-              <ArrowRightIcon aria-hidden="true" />
-              Change team
-            </DropdownMenuItem>
-          )}
-          <DropdownMenuItem variant="destructive" onSelect={() => setConfirming(true)}>
-            <Trash2Icon aria-hidden="true" />
-            Delete
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
       {move && <MoveProjectDialog project={project} move={move} open={moving} onOpenChange={setMoving} onLostAccess={onGone} />}
       <ApprovalDialog project={project} open={approving} onOpenChange={setApproving} />
       <Dialog open={confirming} onOpenChange={setConfirming}>
@@ -93,6 +79,37 @@ export function ProjectActions({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+    </>
+  )
+  return { items, dialogs }
+}
+
+export function ProjectActions({
+  project,
+  onGone,
+}: {
+  project: Project
+  onGone?: () => void
+}) {
+  const { items, dialogs } = useProjectSettings(project, onGone)
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon" aria-label={`Actions for ${project.name}`}>
+            <MoreHorizontalIcon aria-hidden="true" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {items.map((item) => (
+            <DropdownMenuItem key={item.id} variant={item.destructive ? "destructive" : undefined} onSelect={item.onSelect}>
+              <item.icon aria-hidden="true" />
+              {item.label}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {dialogs}
     </>
   )
 }
