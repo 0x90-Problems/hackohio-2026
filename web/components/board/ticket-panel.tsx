@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useState } from "react"
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { TicketFiles } from "@/components/files/ticket-files"
 import { AttachButton, AttachmentsProvider, ComposerDrafts, MessageAttachments, useComposerFiles } from "@/components/chat/chat-files"
 import { A2uiBlockView } from "@/components/a2ui/a2ui-block-view"
@@ -35,15 +35,9 @@ import { TagInput } from "@/components/board/tag-input"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import { Textarea } from "@/components/ui/textarea"
-import { ExternalLinkIcon, HistoryIcon } from "@/components/icons"
+import { ExternalLinkIcon, HistoryIcon, XIcon } from "@/components/icons"
 import { commitUrl } from "@/lib/commit-links"
 import { EmptyState } from "@/components/illustrations"
 import { MarkdownView } from "@/components/markdown-view"
@@ -68,9 +62,26 @@ export type TicketActions = {
   onDelete: (ticketKey: string) => void
 }
 
-// Opens the sheet for the ticket named in the address
-// (/projects/CLW/board/ticket/CLW-05). Closing it goes back to the board.
-export function TicketModalFromUrl({
+// Wide screens: the panel is docked at the right, next to the board, which stays usable.
+const WIDE_QUERY = "(min-width: 1024px)"
+const WIDTH_KEY = "nutshell.ticketPanel.width"
+const DEFAULT_WIDTH = 576
+const MIN_WIDTH = 384
+
+function subscribeWide(onChange: () => void) {
+  const mql = window.matchMedia(WIDE_QUERY)
+  mql.addEventListener("change", onChange)
+  return () => mql.removeEventListener("change", onChange)
+}
+
+// The panel's width; at most 60% of the window so the board keeps some room.
+const clampWidth = (width: number) =>
+  Math.round(Math.min(Math.max(width, MIN_WIDTH), Math.max(MIN_WIDTH, window.innerWidth * 0.6)))
+
+// Shows the ticket named in the address (/projects/CLW/board/ticket/CLW-05) in a panel on the
+// right of the board. Opening another card or row swaps the panel's ticket; closing it goes
+// back to the board. On narrow screens it slides in over the board as a sheet instead.
+export function TicketPanelFromUrl({
   projectKey,
   tickets,
   categories,
@@ -91,39 +102,132 @@ export function TicketModalFromUrl({
   const router = useRouter()
   const key = ticketKeyFromPath(usePathname())
   const ticket = tickets.find((t) => t.key === key)
+  const wide = useSyncExternalStore(subscribeWide, () => window.matchMedia(WIDE_QUERY).matches, () => true)
+  const close = () => router.push(`/projects/${projectKey}/board`, { scroll: false })
+
+  const detail = ticket ? (
+    // Files on comments are looked up in Folders as the viewer, a page of chips at a time.
+    <div className="@container">
+    <AttachmentsProvider>
+      <TicketDetail
+        // A fresh detail (and comment draft) for each ticket.
+        key={ticket.key}
+        ticket={ticket}
+        categories={categories}
+        tagSuggestions={tagSuggestions}
+        comments={comments.filter((c) => c.ticket_key === ticket.key)}
+        events={events.filter((e) => e.ticket_key === ticket.key)}
+        newCommentIds={newCommentIds}
+        {...actions}
+      />
+    </AttachmentsProvider>
+    </div>
+  ) : null
+
+  if (!wide) {
+    return (
+      <Sheet open={!!ticket} onOpenChange={(open) => !open && close()}>
+        <SheetContent side="right" className="overflow-y-auto p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
+          <SheetTitle className="sr-only">{ticket ? `${ticket.key} ${ticket.title}` : "Ticket"}</SheetTitle>
+          <SheetDescription className="sr-only">Ticket details, comments and history</SheetDescription>
+          {detail}
+        </SheetContent>
+      </Sheet>
+    )
+  }
+  return ticket ? <DockedPanel ticketKey={ticket.key} onClose={close}>{detail}</DockedPanel> : null
+}
+
+function DockedPanel({ ticketKey, onClose, children }: { ticketKey: string; onClose: () => void; children: React.ReactNode }) {
+  const panel = useRef<HTMLElement>(null)
+  // Remembered for each viewer; storage can be blocked, so it falls back to the default.
+  const [width, setWidth] = useState(() => {
+    try {
+      const saved = Number(localStorage.getItem(WIDTH_KEY))
+      return saved ? clampWidth(saved) : DEFAULT_WIDTH
+    } catch {
+      return DEFAULT_WIDTH
+    }
+  })
+  const saveWidth = (next: number) => {
+    setWidth(next)
+    try {
+      localStorage.setItem(WIDTH_KEY, String(next))
+    } catch {
+      // The width still applies for this visit.
+    }
+  }
+
+  // Move focus to the panel when a ticket opens, so keyboard and screen reader users land on it.
+  useEffect(() => {
+    panel.current?.focus({ preventScroll: true })
+  }, [ticketKey])
+
+  const startResize = (event: React.PointerEvent<HTMLDivElement>) => {
+    event.preventDefault()
+    const startX = event.clientX
+    const startWidth = width
+    const move = (e: PointerEvent) => setWidth(clampWidth(startWidth + startX - e.clientX))
+    const up = (e: PointerEvent) => {
+      saveWidth(clampWidth(startWidth + startX - e.clientX))
+      window.removeEventListener("pointermove", move)
+      window.removeEventListener("pointerup", up)
+    }
+    window.addEventListener("pointermove", move)
+    window.addEventListener("pointerup", up)
+  }
 
   return (
-    // A centered modal over the board. Closing it (x, Esc, clicking outside)
-    // goes back to the board's address.
-    <Dialog
-      open={!!ticket}
-      onOpenChange={(open) =>
-        !open && router.push(`/projects/${projectKey}/board`, { scroll: false })
-      }
+    <aside
+      ref={panel}
+      tabIndex={-1}
+      aria-labelledby={`ticket-title-${ticketKey}`}
+      data-slot="ticket-panel"
+      style={{ width }}
+      onKeyDown={(event) => {
+        // Esc closes the panel. Menus and dialogs opened from it render elsewhere in the page
+        // but still pass their keys up here; their Esc only closes themselves.
+        if (event.key !== "Escape" || event.defaultPrevented) return
+        if (event.currentTarget.contains(event.target as Node)) onClose()
+      }}
+      className="sticky top-14 h-[calc(100svh-3.5rem)] shrink-0 self-start overflow-y-auto border-l pb-20 bg-background shadow-[-8px_0_24px_-16px_rgb(0_0_0/0.25)] outline-none animate-in fade-in slide-in-from-right-4 duration-200"
     >
-      <DialogContent className="max-h-[90svh] gap-0 overflow-y-auto p-0 sm:max-w-5xl">
-        {ticket && (
-          // Files on comments are looked up in Folders as the viewer, a page of chips at a time.
-          <AttachmentsProvider>
-            <TicketDetail
-              ticket={ticket}
-              categories={categories}
-              tagSuggestions={tagSuggestions}
-              comments={comments.filter((c) => c.ticket_key === ticket.key)}
-              events={events.filter((e) => e.ticket_key === ticket.key)}
-              newCommentIds={newCommentIds}
-              {...actions}
-            />
-          </AttachmentsProvider>
-        )}
-      </DialogContent>
-    </Dialog>
+      {/* Drag the left edge to resize; arrow keys work too. */}
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize ticket panel"
+        aria-valuenow={width}
+        aria-valuemin={MIN_WIDTH}
+        tabIndex={0}
+        onPointerDown={startResize}
+        onKeyDown={(event) => {
+          if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return
+          event.preventDefault()
+          saveWidth(clampWidth(width + (event.key === "ArrowLeft" ? 32 : -32)))
+        }}
+        className="sticky top-0 float-left -mb-[100%] h-full w-1.5 cursor-col-resize transition-colors hover:bg-foreground/15 focus-visible:bg-foreground/25 focus-visible:outline-none"
+      />
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        className="absolute top-4 right-4 z-10"
+        onClick={onClose}
+        aria-label="Close ticket"
+      >
+        <XIcon aria-hidden="true" />
+      </Button>
+      {children}
+    </aside>
   )
 }
 
 // CLW-05 -> /projects/CLW/board/ticket/CLW-05
 export const ticketHref = (key: string) =>
   `/projects/${key.split("-")[0]}/board/ticket/${encodeURIComponent(key)}`
+
+// The ticket open in the panel, if any, so its card or row can be marked.
+export const useOpenTicketKey = () => ticketKeyFromPath(usePathname())
 
 function ticketKeyFromPath(pathname: string) {
   const match = pathname.match(/\/board\/ticket\/([^/]+)$/)
@@ -210,14 +314,13 @@ function TicketDetail({
   }
 
   return (
-    <div className={cn("grid min-w-0", ticket.linked_commits?.length && "md:grid-cols-[minmax(0,1fr)_20rem]")}>
-      <DialogHeader className="gap-2 border-b p-6 pr-14 md:col-span-2">
-        <DialogDescription className="font-mono text-xs">
-          {ticket.key}
-        </DialogDescription>
-        <DialogTitle className="text-2xl font-semibold tracking-tight">
+    // Sized by the panel, not the window: the commits column only appears when the panel is wide.
+    <div className={cn("grid min-w-0", ticket.linked_commits?.length && "@3xl:grid-cols-[minmax(0,1fr)_20rem]")}>
+      <header className="flex flex-col gap-2 border-b p-6 pr-14 @3xl:col-span-2">
+        <p className="font-mono text-xs text-muted-foreground">{ticket.key}</p>
+        <h2 id={`ticket-title-${ticket.key}`} className="text-2xl font-semibold tracking-tight">
           {ticket.title}
-        </DialogTitle>
+        </h2>
         <div className="flex flex-wrap items-center gap-2">
           <select
             aria-label="Move to column"
@@ -241,7 +344,7 @@ function TicketDetail({
           categories={categories}
           reviewerName={reviewersOf(ticket).length > 0 ? peopleFor(reviewersOf(ticket), reviewerOptions).map((person) => person.name).join(" or ") : undefined}
         />
-      </DialogHeader>
+      </header>
 
       <div className="min-w-0">
         <section className="flex flex-col gap-2 px-6 pt-6">
@@ -462,7 +565,7 @@ function TicketDetail({
 
       {/* Only when there's something to show; without commits the details get the full width. */}
       {ticket.linked_commits?.length ? (
-        <aside className="flex min-w-0 flex-col gap-3 border-t bg-muted/20 p-6 md:border-t-0 md:border-l">
+        <aside className="flex min-w-0 flex-col gap-3 border-t bg-muted/20 p-6 @3xl:border-t-0 @3xl:border-l">
           <h3 className="font-mono text-xs tracking-widest text-muted-foreground uppercase">
             Linked commits
           </h3>

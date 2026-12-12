@@ -5,6 +5,7 @@ import { useState } from "react"
 import { ChevronRightIcon, GripVerticalIcon, PlusIcon } from "@/components/icons"
 import { ColorDot } from "@/components/board/category-dialogs"
 import { DeleteCardButton } from "@/components/board/delete-card-button"
+import { useOpenTicketKey } from "@/components/board/ticket-panel"
 import { FieldCell, FieldDialog, type FieldDraft, type Person } from "@/components/board/table-fields"
 import { Button } from "@/components/ui/button"
 import { CATEGORY_COLORS } from "@/lib/categories"
@@ -42,6 +43,7 @@ export function TableView({
   const drafts = (): FieldDraft[] => fields.map(({ id, name, type, options }) => ({ id, name, type, ...(options ? { options } : {}) }))
   const [closed, setClosed] = useState<Record<string, boolean>>({})
   const [dropTarget, setDropTarget] = useState<string | null>(null)
+  const openKey = useOpenTicketKey()
   const known = new Set(categories.map((category) => category.slug))
   const extras = tickets
     .filter((ticket) => !known.has(ticket.status))
@@ -202,7 +204,11 @@ export function TableView({
                       </tr>
                     ) : (
                       group.tickets.map((ticket) => (
-                        <tr key={ticket.key} className="border-b last:border-b-0">
+                        <tr
+                          key={ticket.key}
+                          aria-current={ticket.key === openKey ? "true" : undefined}
+                          className={cn("border-b last:border-b-0", ticket.key === openKey && "bg-muted")}
+                        >
                           <td className="px-4 py-3 align-top">
                             <button
                               type="button"

@@ -7,7 +7,7 @@ import { useProjects } from "@/components/projects/projects-store"
 import { timeAgo } from "@/lib/format"
 import { MarkdownPreview } from "@/components/markdown-preview"
 import { ActorBadge } from "@/components/actor-badge"
-import { commentId, ticketHref } from "@/components/board/ticket-modal"
+import { commentId, ticketHref } from "@/components/board/ticket-panel"
 import { FeedList, type FeedItem } from "@/components/feed-list"
 import { LiveDot } from "@/components/live-dot"
 import {
