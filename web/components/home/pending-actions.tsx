@@ -8,7 +8,7 @@ import { approvalsWaitingOn, reviewersOf } from "@/lib/approval"
 import { useAuthUser } from "@/components/auth/auth-gate"
 import { useProjects } from "@/components/projects/projects-store"
 import { ActorBadge } from "@/components/actor-badge"
-import { ticketHref } from "@/components/board/ticket-modal"
+import { ticketHref } from "@/components/board/ticket-panel"
 import { FeedList, type FeedItem } from "@/components/feed-list"
 import { Button } from "@/components/ui/button"
 import {

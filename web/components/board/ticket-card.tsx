@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils"
 import { ActorBadge } from "@/components/actor-badge"
 import { MessageCircleIcon, PaperclipIcon } from "@/components/icons"
 import { DeleteCardButton } from "@/components/board/delete-card-button"
-import { ticketHref } from "@/components/board/ticket-modal"
+import { ticketHref } from "@/components/board/ticket-panel"
 import { Badge } from "@/components/ui/badge"
 
 export type CardCounts = { comments: number; attachments: number }
@@ -39,11 +39,14 @@ export function TicketCard({
   isNew,
   onDelete,
   counts,
+  open,
 }: {
   ticket: Ticket
   isNew?: boolean
   onDelete: (ticketKey: string) => void
   counts?: CardCounts
+  // Shown in the ticket panel right now.
+  open?: boolean
 }) {
   const byAgent = ticket.created_by.type === ACTOR_TYPES.AGENT
   return (
@@ -52,6 +55,7 @@ export function TicketCard({
         "relative flex flex-col gap-2 rounded-xl border bg-card p-3 text-card-foreground shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md",
         ticket.card_color && CATEGORY_COLORS[ticket.card_color].card,
         byAgent && "border-transparent",
+        open && "ring-2 ring-foreground/50",
         isNew && "animate-in duration-300 zoom-in-95 fade-in"
       )}
     >
@@ -72,6 +76,7 @@ export function TicketCard({
         href={ticketHref(ticket.key)}
         scroll={false}
         draggable={false}
+        aria-current={open ? "page" : undefined}
         className="flex flex-col gap-2 pr-16 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
       >
         <div className="flex items-center justify-between gap-2 font-mono text-xs text-muted-foreground">

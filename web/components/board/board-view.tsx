@@ -22,7 +22,7 @@ import { LiveActivity } from "@/components/board/live-activity"
 import { useOrgPeople } from "@/lib/use-org-people"
 import { NewTicketDialog } from "@/components/board/new-ticket-dialog"
 import { TicketCard, cardCounts } from "@/components/board/ticket-card"
-import { TicketModalFromUrl, ticketHref } from "@/components/board/ticket-modal"
+import { TicketPanelFromUrl, ticketHref, useOpenTicketKey } from "@/components/board/ticket-panel"
 import { useDragScroll } from "@/components/board/use-drag-scroll"
 import {
   filterProjectTickets,
@@ -101,6 +101,7 @@ export function BoardView({ projectKey }: { projectKey: string }) {
   // Dragging a card near an edge scrolls the columns (and the page) toward it.
   const columnsArea = useRef<HTMLDivElement>(null)
   useDragScroll(columnsArea)
+  const openKey = useOpenTicketKey()
 
   if (!project) {
     return (
@@ -131,7 +132,9 @@ export function BoardView({ projectKey }: { projectKey: string }) {
   )
 
   return (
-    <main className="mx-auto grid max-w-screen-2xl gap-6 px-4 py-6">
+    // The board and, while a ticket is open, its panel on the right.
+    <div className="flex min-w-0 overflow-x-clip">
+    <main className="mx-auto grid min-w-0 max-w-screen-2xl flex-1 grid-cols-[minmax(0,1fr)] gap-6 px-4 py-6">
       <div className="flex min-w-0 flex-col gap-5">
         {/* Title row */}
         <div className="flex flex-wrap items-end justify-between gap-4">
@@ -438,7 +441,7 @@ export function BoardView({ projectKey }: { projectKey: string }) {
                                 }}
                                 className="cursor-grab active:cursor-grabbing"
                               >
-                                <TicketCard ticket={ticket} isNew={isNew} onDelete={store.deleteTicket} counts={counts.get(ticket.key)} />
+                                <TicketCard ticket={ticket} isNew={isNew} onDelete={store.deleteTicket} counts={counts.get(ticket.key)} open={ticket.key === openKey} />
                               </div>
                             </motion.div>
                           )
@@ -480,25 +483,6 @@ export function BoardView({ projectKey }: { projectKey: string }) {
         )}
       </div>
 
-      <TicketModalFromUrl
-        projectKey={projectKey}
-        tickets={tickets}
-        categories={categories}
-        tagSuggestions={tagSuggestions}
-        comments={store.comments}
-        events={activity}
-        newCommentIds={store.newCommentIds}
-        onComment={(ticketKey, body, attachments, ui) => store.comment(ticketKey, body, { attachments, ui })}
-        onMove={store.moveTicket}
-        onTagsChange={store.setTags}
-        onDescriptionChange={store.setDescription}
-        onColorChange={store.setTicketColor}
-        onDueDateChange={store.setDueDate}
-        onStartDateChange={store.setStartDate}
-        onReviewersChange={store.setReviewers}
-        onDelete={store.deleteTicket}
-      />
-
       {editing?.kind === "create" && (
         <CategoryDialog
           onSave={(input) => store.createCategory(projectKey, input)}
@@ -528,5 +512,25 @@ export function BoardView({ projectKey }: { projectKey: string }) {
         />
       )}
     </main>
+
+    <TicketPanelFromUrl
+      projectKey={projectKey}
+      tickets={tickets}
+      categories={categories}
+      tagSuggestions={tagSuggestions}
+      comments={store.comments}
+      events={activity}
+      newCommentIds={store.newCommentIds}
+      onComment={(ticketKey, body, attachments, ui) => store.comment(ticketKey, body, { attachments, ui })}
+      onMove={store.moveTicket}
+      onTagsChange={store.setTags}
+      onDescriptionChange={store.setDescription}
+      onColorChange={store.setTicketColor}
+      onDueDateChange={store.setDueDate}
+      onStartDateChange={store.setStartDate}
+      onReviewersChange={store.setReviewers}
+      onDelete={store.deleteTicket}
+    />
+    </div>
   )
 }

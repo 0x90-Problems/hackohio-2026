@@ -24,7 +24,7 @@
 - Every animation must respect `prefers-reduced-motion`.
 
 ## Homepage
-- Header with the grid (app launcher) icon and logo on the left and the top-level links (Projects, Teams, Organization, Agents, API) in the middle: that is the top-level navigation. The left navigation (components/app-sidebar.tsx) appears only on project pages and holds that project's views, settings and the team's boards (folded when long, with a Find a board search). A "Welcome" card at the top left; under it a "Pending actions & recent comments" feed; a "Recent changes" column on the right covering the last 24 hours.
+- Header with the grid (app launcher) icon and logo on the left and the top-level links (Projects, Teams, Organization, Agents, API) in the middle: that is the top-level navigation. The left navigation (components/app-sidebar.tsx) appears only on project pages and holds that project's views and settings. A "Welcome" card at the top left; under it a "Pending actions & recent comments" feed; a "Recent changes" column on the right covering the last 24 hours.
 - Welcome card fades in once on page load.
 - Both feeds: new items slide in from the top and fade in (`animate-in fade-in slide-in-from-top-2`).
 - Both feeds are paginated ("1 of 5"). Fade the list when switching pages.
@@ -32,7 +32,7 @@
 
 ## All pages
 - Clickable cards lift slightly with a shadow on hover.
-- The ticket detail opens in a centered modal (shadcn `Dialog`) at /projects/[key]/board/ticket/[id]. Closing it returns to the board.
+- The ticket detail (from a card, table row, calendar or timeline) opens in a panel docked on the right of the board at /projects/[key]/board/ticket/[id], so the board stays usable beside it; the panel is resizable and Esc or its x closes it, returning to the board. Under 1024px wide it slides in as a shadcn `Sheet` from the right instead.
 - Search boxes use the "combo search box" design: shadcn Combobox (Popover + Command). Reuse `components/search-combobox.tsx`.
 - Board: new items in the Live activity panel slide in from the top. When a ticket's status changes, the card animates to its new column using motion's layout animation.
 

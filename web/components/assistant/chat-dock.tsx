@@ -22,7 +22,7 @@ import {
   type ToolContext,
 } from "@/lib/assistant/tools"
 import { useProjects } from "@/components/projects/projects-store"
-import { ticketHref } from "@/components/board/ticket-modal"
+import { ticketHref } from "@/components/board/ticket-panel"
 import { AgentTag } from "@/components/actor-badge"
 import {
   ArrowUpIcon,

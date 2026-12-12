@@ -58,7 +58,7 @@ import {
   templateCategories,
   type ProjectTemplate,
 } from "@/lib/templates"
-import { commentId } from "@/components/board/ticket-modal"
+import { commentId } from "@/components/board/ticket-panel"
 import type { A2uiBlock } from "@/lib/a2ui-block"
 import { mergeServerComments } from "@/lib/comment-echo"
 
