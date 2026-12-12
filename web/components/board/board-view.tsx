@@ -5,12 +5,9 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { AnimatePresence, LayoutGroup, motion } from "motion/react"
 import {
-  CheckIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
-  ChevronsUpDownIcon,
   GripVerticalIcon,
-  LayoutGridIcon,
   MoreHorizontalIcon,
   PencilIcon,
   PlusIcon,
@@ -28,14 +25,11 @@ import { TicketCard, cardCounts } from "@/components/board/ticket-card"
 import { TicketModalFromUrl, ticketHref } from "@/components/board/ticket-modal"
 import { useDragScroll } from "@/components/board/use-drag-scroll"
 import {
-  defaultProjectView,
   filterProjectTickets,
-  projectViewOptions,
   ProjectViews,
+  useProjectView,
   type ProjectFilters,
-  type ProjectView,
 } from "@/components/board/project-views"
-import { ProjectActions } from "@/components/projects/project-actions"
 import { SearchCombobox } from "@/components/search-combobox"
 import {
   CategoryDialog,
@@ -93,16 +87,9 @@ export function BoardView({ projectKey }: { projectKey: string }) {
     (e) => projectKeyOf(e.ticket_key) === projectKey
   )
 
-  const [views, setViews] = useState<Record<string, ProjectView>>({})
   const layout = project ? resolvedProjectLayout(project) : undefined
-  const viewOptions = projectViewOptions(layout)
-  const storedView = views[projectKey]
-  const view =
-    storedView && viewOptions.includes(storedView)
-      ? storedView
-      : defaultProjectView(layout)
-  const setView = (nextView: ProjectView) =>
-    setViews((current) => ({ ...current, [projectKey]: nextView }))
+  // Picked in the left navigation's project section.
+  const view = useProjectView(projectKey, layout)
   const [filters, setFilters] = useState<ProjectFilters>({ owner: "" })
   // The org's people, for the owner filter, Person fields and ticket search. You're always in it.
   const people = useOrgPeople()
@@ -160,63 +147,13 @@ export function BoardView({ projectKey }: { projectKey: string }) {
                 </BreadcrumbItem>
               </BreadcrumbList>
             </Breadcrumb>
-            {/* Project switcher: the title opens a search over the team's projects */}
-            <SearchCombobox
-              label="Switch project"
-              searchPlaceholder="Find a project"
-              emptyText="No project found."
-              trigger={
-                <button
-                  type="button"
-                  className="-ml-1 flex items-center gap-2 rounded-lg px-1 text-left text-3xl font-semibold tracking-tight hover:bg-muted"
-                >
-                  {project.name}
-                  {project.archived ? (
-                    <span className="text-base font-normal text-muted-foreground">Archived</span>
-                  ) : null}
-                  <ChevronsUpDownIcon
-                    className="size-5 text-muted-foreground"
-                    aria-hidden="true"
-                  />
-                </button>
-              }
-              groups={[
-                {
-                  heading: project.team,
-                  items: store.projects
-                    .filter((p) => p.team === project.team && (!p.archived || p.key === project.key))
-                    .map((p) => ({
-                      value: p.key,
-                      keywords: [p.name],
-                      label: (
-                        <>
-                          <span className="shrink-0 font-mono text-xs text-muted-foreground">
-                            {p.key}
-                          </span>
-                          <span className="flex-1 truncate">{p.name}</span>
-                          {p.key === project.key && <CheckIcon aria-hidden="true" />}
-                        </>
-                      ),
-                      onSelect: () => router.push(`/projects/${p.key}/board`),
-                    })),
-                },
-                {
-                  items: [
-                    {
-                      value: "all-projects",
-                      keywords: ["projects", "all"],
-                      label: (
-                        <>
-                          <LayoutGridIcon aria-hidden="true" /> All projects
-                        </>
-                      ),
-                      onSelect: () => router.push("/projects"),
-                    },
-                  ],
-                },
-              ]}
-            />
-            <ProjectActions project={project} onGone={() => router.push("/projects")} />
+            {/* Switching projects and the project's settings live in the left navigation. */}
+            <h1 className="flex items-center gap-2 text-3xl font-semibold tracking-tight">
+              {project.name}
+              {project.archived ? (
+                <span className="text-base font-normal text-muted-foreground">Archived</span>
+              ) : null}
+            </h1>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             {/* Find a ticket by id, title or tag; grouped by column */}
@@ -286,10 +223,8 @@ export function BoardView({ projectKey }: { projectKey: string }) {
           tickets={tickets}
           categories={categories}
           fields={resolvedFieldDefs(project)}
-          layout={layout}
           owners={people}
           view={view}
-          onViewChange={setView}
           filters={filters}
           onFiltersChange={setFilters}
           onOpenTicket={(ticket) =>
