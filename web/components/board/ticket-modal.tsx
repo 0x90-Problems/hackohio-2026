@@ -17,8 +17,6 @@ import {
   type CategoryColor,
 } from "@/lib/categories"
 import {
-  MOCK_NOW,
-  agentTokens,
   getAgent,
   getUser,
 } from "@/lib/mock-data"
@@ -34,7 +32,6 @@ import { ApprovalPanel } from "@/components/board/approval-panel"
 import { ChangeHistory, versionForComment, withCommentEvents } from "@/components/board/change-history"
 import { DeleteCardButton } from "@/components/board/delete-card-button"
 import { TagInput } from "@/components/board/tag-input"
-import { ScopeBadge } from "@/components/scope-badge"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
@@ -185,12 +182,6 @@ function TicketDetail({
     creator.type === ACTOR_TYPES.AGENT
       ? (creator.acting_for === account?._id ? account.name : owner?.name)
       : undefined
-  // Scopes come from the agent's current token: not revoked and not expired.
-  const token = agent
-    ? agentTokens.find(
-        (t) => t.agent_id === agent._id && !t.revoked && t.expires_at > MOCK_NOW
-      )
-    : undefined
   const sorted = [...comments].sort(
     (a, b) => b.created_at.getTime() - a.created_at.getTime()
   )
@@ -295,12 +286,6 @@ function TicketDetail({
               <dt className="text-muted-foreground">Agent setup</dt>
               <dd>
                 {visibleAgentName(agent.name, agent._id)} · via {CONNECTION_LABELS[agent.connection]}
-              </dd>
-              <dt className="text-muted-foreground">Token scopes</dt>
-              <dd className="flex flex-wrap gap-1.5">
-                {(token?.scopes ?? agent.scopes).map((scope) => (
-                  <ScopeBadge key={scope} scope={scope} />
-                ))}
               </dd>
             </>
           )}
