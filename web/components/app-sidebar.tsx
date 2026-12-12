@@ -1,28 +1,27 @@
 "use client"
 
-// The left navigation on every signed-in page. One place for where you can go (NutShell's services
-// and admin pages) and, inside a project, its views, its settings and the team's other boards.
-// Collapses to icons on desktop; on phones it opens as a sheet from the header's menu button.
+// The left navigation on project pages: the project's views, its settings and the team's other
+// boards. Where else to go stays in the header (its links and the apps menu). Collapses to icons
+// on desktop; on phones it opens as a sheet from the header's menu button.
 
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 
+import { useState } from "react"
+import { Collapsible } from "radix-ui"
+
 import {
   ActivityIcon,
-  BotIcon,
-  Building2Icon,
   CalendarDaysIcon,
   ChartGanttIcon,
-  FolderIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
   FolderKanbanIcon,
-  HouseIcon,
-  KeyRoundIcon,
-  MessagesSquareIcon,
-  PenToolIcon,
+  SearchIcon,
   SquareKanbanIcon,
   Table2Icon,
-  UsersIcon,
 } from "@/components/icons"
+import { SearchCombobox } from "@/components/search-combobox"
 import {
   projectViewOptions,
   setProjectView,
@@ -38,20 +37,16 @@ import {
   SidebarGroup,
   SidebarGroupLabel,
   SidebarMenu,
-  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
-  SidebarSeparator,
   useSidebar,
 } from "@/components/ui/sidebar"
 import { resolvedProjectLayout } from "@/lib/templates"
 import type { Project } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
-type NavItem = { href: string; label: string; icon: typeof HouseIcon; badge?: string; exact?: boolean }
-
-const VIEW_ICONS: Record<ProjectView, typeof HouseIcon> = {
+const VIEW_ICONS: Record<ProjectView, typeof SquareKanbanIcon> = {
   board: SquareKanbanIcon,
   table: Table2Icon,
   calendar: CalendarDaysIcon,
@@ -59,79 +54,20 @@ const VIEW_ICONS: Record<ProjectView, typeof HouseIcon> = {
   changelog: ActivityIcon,
 }
 
-function isActive(pathname: string, item: NavItem) {
-  return item.exact ? pathname === item.href : pathname === item.href || pathname.startsWith(`${item.href}/`)
-}
-
-export function AppSidebar({
-  foldersOn,
-  chatOn,
-  whiteboardOn,
-  chatAttention,
-}: {
-  foldersOn: boolean
-  chatOn: boolean
-  whiteboardOn: boolean
-  chatAttention: number
-}) {
+export function AppSidebar() {
   const pathname = usePathname()
   const store = useProjects()
   const { isMobile, setOpenMobile } = useSidebar()
   // On phones the sheet closes once you pick somewhere to go.
   const done = () => isMobile && setOpenMobile(false)
-
-  const services: NavItem[] = [
-    { href: "/", label: "Home", icon: HouseIcon, exact: true },
-    { href: "/projects", label: "Boards", icon: FolderKanbanIcon },
-    ...(foldersOn ? [{ href: "/files", label: "Folders", icon: FolderIcon }] : []),
-    ...(chatOn ? [{ href: "/chat", label: "Chat", icon: MessagesSquareIcon, badge: chatAttention ? (chatAttention > 99 ? "99+" : String(chatAttention)) : undefined }] : []),
-    ...(whiteboardOn ? [{ href: "/boards", label: "Whiteboards", icon: PenToolIcon }] : []),
-  ]
-  const admin: NavItem[] = [
-    { href: "/teams", label: "Teams", icon: UsersIcon },
-    { href: "/organization", label: "Organization", icon: Building2Icon },
-    { href: "/agents", label: "Agents", icon: BotIcon },
-    { href: "/api", label: "API", icon: KeyRoundIcon },
-  ]
-
   const projectKey = pathname.match(/^\/projects\/([^/]+)/)?.[1]
   const project = projectKey ? store.projects.find((item) => item.key === decodeURIComponent(projectKey)) : undefined
 
   return (
-    <Sidebar collapsible="icon" aria-label="Main navigation" className="top-14 h-[calc(100svh-3.5rem)]">
-      <SidebarContent>
-        <NavGroup label="NutShell" items={services} pathname={pathname} onPick={done} />
-        <NavGroup label="Workspace" items={admin} pathname={pathname} onPick={done} />
-        {project ? (
-          <>
-            <SidebarSeparator />
-            <ProjectSection project={project} onPick={done} />
-          </>
-        ) : null}
-      </SidebarContent>
+    <Sidebar collapsible="icon" aria-label="Project navigation" className="top-14 h-[calc(100svh-3.5rem)]">
+      <SidebarContent>{project ? <ProjectSection project={project} onPick={done} /> : null}</SidebarContent>
       <SidebarRail />
     </Sidebar>
-  )
-}
-
-function NavGroup({ label, items, pathname, onPick }: { label: string; items: NavItem[]; pathname: string; onPick: () => void }) {
-  return (
-    <SidebarGroup>
-      <SidebarGroupLabel>{label}</SidebarGroupLabel>
-      <SidebarMenu>
-        {items.map((item) => (
-          <SidebarMenuItem key={item.href}>
-            <SidebarMenuButton asChild isActive={isActive(pathname, item)} tooltip={item.label}>
-              <Link href={item.href} onClick={onPick} aria-current={isActive(pathname, item) ? "page" : undefined}>
-                <item.icon aria-hidden="true" />
-                <span>{item.label}</span>
-              </Link>
-            </SidebarMenuButton>
-            {item.badge ? <SidebarMenuBadge aria-label={`${item.badge} waiting for you`}>{item.badge}</SidebarMenuBadge> : null}
-          </SidebarMenuItem>
-        ))}
-      </SidebarMenu>
-    </SidebarGroup>
   )
 }
 
@@ -195,25 +131,103 @@ function ProjectSection({ project, onPick }: { project: Project; onPick: () => v
           ))}
         </SidebarMenu>
       </SidebarGroup>
-      {boards.length > 1 ? (
-        // Collapsed to icons, the list would be bare keys; the Boards link above still works.
-        <SidebarGroup className="group-data-[collapsible=icon]:hidden">
-          <SidebarGroupLabel className="truncate">Boards in {project.team}</SidebarGroupLabel>
-          <SidebarMenu aria-label={`Boards in ${project.team}`}>
-            {boards.map((item) => (
-              <SidebarMenuItem key={item.key}>
-                <SidebarMenuButton asChild isActive={item.key === project.key} tooltip={item.name}>
-                  <Link href={`/projects/${item.key}/board`} onClick={onPick} aria-current={item.key === project.key ? "page" : undefined}>
-                    <span className="w-8 shrink-0 font-mono text-[10px] text-muted-foreground">{item.key}</span>
-                    <span className="truncate">{item.name}</span>
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            ))}
-          </SidebarMenu>
-        </SidebarGroup>
-      ) : null}
+      {boards.length > 1 ? <BoardsGroup project={project} boards={boards} onPick={onPick} /> : null}
       {dialogs}
+    </>
+  )
+}
+
+// Boards shown in the list before the rest are left to the search.
+const LISTED_BOARDS = 6
+
+/**
+ * The team's boards. A team can have many, so the group folds away (open by default only while
+ * the list is short), shows the current board and a few others, and has a search for the rest.
+ * Collapsed to icons, it is one button that opens the same search.
+ */
+function BoardsGroup({ project, boards, onPick }: { project: Project; boards: Project[]; onPick: () => void }) {
+  const router = useRouter()
+  const [open, setOpen] = useState(boards.length <= LISTED_BOARDS)
+  const sorted = [...boards].sort((a, b) => (a.key === project.key ? -1 : b.key === project.key ? 1 : a.name.localeCompare(b.name)))
+  const listed = sorted.slice(0, LISTED_BOARDS)
+  const hidden = sorted.length - listed.length
+  const go = (key: string) => {
+    onPick()
+    router.push(`/projects/${key}/board`)
+  }
+  const search = (trigger: React.ReactNode) => (
+    <SearchCombobox
+      label={`Find a board in ${project.team}`}
+      searchPlaceholder="Find a board…"
+      emptyText="No board matches."
+      trigger={trigger}
+      groups={[{ heading: `Boards in ${project.team}`, items: sorted.map((item) => ({
+        value: item.key,
+        keywords: [item.key, item.name],
+        label: (
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="w-10 shrink-0 font-mono text-[10px] text-muted-foreground">{item.key}</span>
+            <span className="truncate">{item.name}</span>
+          </span>
+        ),
+        onSelect: () => go(item.key),
+      })) }]}
+    />
+  )
+
+  return (
+    <>
+      {/* Collapsed to icons: one button that opens the board search. */}
+      <SidebarGroup className="hidden group-data-[collapsible=icon]:flex">
+        <SidebarMenu>
+          <SidebarMenuItem>
+            {search(
+              <SidebarMenuButton tooltip={`Boards in ${project.team}`} aria-label={`Find a board in ${project.team}`}>
+                <FolderKanbanIcon aria-hidden="true" />
+                <span>Boards</span>
+              </SidebarMenuButton>
+            )}
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarGroup>
+
+      <Collapsible.Root open={open} onOpenChange={setOpen} asChild>
+        <SidebarGroup className="group-data-[collapsible=icon]:hidden" data-slot="team-boards">
+          <SidebarGroupLabel asChild>
+            <Collapsible.Trigger className="flex w-full items-center gap-1 hover:text-sidebar-foreground">
+              {open ? <ChevronDownIcon aria-hidden="true" /> : <ChevronRightIcon aria-hidden="true" />}
+              <span className="truncate">Boards in {project.team}</span>
+              <span className="ml-auto tabular-nums">{boards.length}</span>
+            </Collapsible.Trigger>
+          </SidebarGroupLabel>
+          <Collapsible.Content>
+            <div className="px-2 pt-1 pb-2">
+              {search(
+                <button
+                  type="button"
+                  className="flex h-8 w-full items-center gap-2 rounded-md border bg-background px-2 text-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+                >
+                  <SearchIcon aria-hidden="true" className="size-3.5" />
+                  Find a board…
+                </button>
+              )}
+            </div>
+            <SidebarMenu aria-label={`Boards in ${project.team}`}>
+              {listed.map((item) => (
+                <SidebarMenuItem key={item.key}>
+                  <SidebarMenuButton asChild isActive={item.key === project.key} tooltip={item.name}>
+                    <Link href={`/projects/${item.key}/board`} onClick={onPick} aria-current={item.key === project.key ? "page" : undefined}>
+                      <span className="w-8 shrink-0 font-mono text-[10px] text-muted-foreground">{item.key}</span>
+                      <span className="truncate">{item.name}</span>
+                    </Link>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              ))}
+            </SidebarMenu>
+            {hidden > 0 ? <p className="px-3 pt-1 text-xs text-muted-foreground">{hidden} more: use Find a board.</p> : null}
+          </Collapsible.Content>
+        </SidebarGroup>
+      </Collapsible.Root>
     </>
   )
 }
