@@ -41,8 +41,7 @@ export function HomeWelcome() {
       <div className="mx-auto flex max-w-screen-2xl flex-col items-center gap-5 px-4 py-14 text-center sm:py-16">
         <h1 className="max-w-3xl font-heading text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
           Welcome back,{" "}
-          <span className="text-brand-scarlet">{firstName}</span>. Your{" "}
-          <span className="text-brand-scarlet">agents</span> kept working.
+          <span className="text-brand-scarlet">{firstName}</span>.
         </h1>
         <p className="max-w-xl text-sm text-white/70 sm:text-base">{stats}.</p>
         <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
