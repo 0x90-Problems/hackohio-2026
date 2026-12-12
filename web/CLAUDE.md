@@ -24,7 +24,7 @@
 - Every animation must respect `prefers-reduced-motion`.
 
 ## Homepage
-- Header with the navigation menu button and logo on the left; the left navigation (components/app-sidebar.tsx) lists NutShell's services, admin pages and, inside a project, its views, settings and the team's boards. A "Welcome" card at the top left; under it a "Pending actions & recent comments" feed; a "Recent changes" column on the right covering the last 24 hours.
+- Header with the grid (app launcher) icon and logo on the left and the top-level links (Projects, Teams, Organization, Agents, API) in the middle: that is the top-level navigation. The left navigation (components/app-sidebar.tsx) appears only on project pages and holds that project's views, settings and the team's boards (folded when long, with a Find a board search). A "Welcome" card at the top left; under it a "Pending actions & recent comments" feed; a "Recent changes" column on the right covering the last 24 hours.
 - Welcome card fades in once on page load.
 - Both feeds: new items slide in from the top and fade in (`animate-in fade-in slide-in-from-top-2`).
 - Both feeds are paginated ("1 of 5"). Fade the list when switching pages.
