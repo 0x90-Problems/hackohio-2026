@@ -1,27 +1,17 @@
 "use client"
 
-// The left navigation on project pages: the project's views, its settings and the team's other
-// boards. Where else to go stays in the header (its links and the apps menu). Collapses to icons
+// The left navigation on project pages: the project's views and its settings. Where else to go stays in the header (its links and the apps menu). Collapses to icons
 // on desktop; on phones it opens as a sheet from the header's menu button.
 
-import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-
-import { useState } from "react"
-import { Collapsible } from "radix-ui"
 
 import {
   ActivityIcon,
   CalendarDaysIcon,
   ChartGanttIcon,
-  ChevronDownIcon,
-  ChevronRightIcon,
-  FolderKanbanIcon,
-  SearchIcon,
   SquareKanbanIcon,
   Table2Icon,
 } from "@/components/icons"
-import { SearchCombobox } from "@/components/search-combobox"
 import {
   projectViewOptions,
   setProjectView,
@@ -71,14 +61,12 @@ export function AppSidebar() {
   )
 }
 
-// Inside a project: its views, its settings, and the team's other boards to jump to.
+// Inside a project: its views and its settings.
 function ProjectSection({ project, onPick }: { project: Project; onPick: () => void }) {
   const router = useRouter()
-  const store = useProjects()
   const layout = resolvedProjectLayout(project)
   const view = useProjectView(project.key, layout)
   const { items: settings, dialogs } = useProjectSettings(project, () => router.push("/projects"))
-  const boards = store.projects.filter((item) => item.team === project.team && (!item.archived || item.key === project.key))
   const boardHref = `/projects/${project.key}/board`
   const pathname = usePathname()
 
@@ -131,103 +119,7 @@ function ProjectSection({ project, onPick }: { project: Project; onPick: () => v
           ))}
         </SidebarMenu>
       </SidebarGroup>
-      {boards.length > 1 ? <BoardsGroup project={project} boards={boards} onPick={onPick} /> : null}
       {dialogs}
-    </>
-  )
-}
-
-// Boards shown in the list before the rest are left to the search.
-const LISTED_BOARDS = 6
-
-/**
- * The team's boards. A team can have many, so the group folds away (open by default only while
- * the list is short), shows the current board and a few others, and has a search for the rest.
- * Collapsed to icons, it is one button that opens the same search.
- */
-function BoardsGroup({ project, boards, onPick }: { project: Project; boards: Project[]; onPick: () => void }) {
-  const router = useRouter()
-  const [open, setOpen] = useState(boards.length <= LISTED_BOARDS)
-  const sorted = [...boards].sort((a, b) => (a.key === project.key ? -1 : b.key === project.key ? 1 : a.name.localeCompare(b.name)))
-  const listed = sorted.slice(0, LISTED_BOARDS)
-  const hidden = sorted.length - listed.length
-  const go = (key: string) => {
-    onPick()
-    router.push(`/projects/${key}/board`)
-  }
-  const search = (trigger: React.ReactNode) => (
-    <SearchCombobox
-      label={`Find a board in ${project.team}`}
-      searchPlaceholder="Find a board…"
-      emptyText="No board matches."
-      trigger={trigger}
-      groups={[{ heading: `Boards in ${project.team}`, items: sorted.map((item) => ({
-        value: item.key,
-        keywords: [item.key, item.name],
-        label: (
-          <span className="flex min-w-0 items-center gap-2">
-            <span className="w-10 shrink-0 font-mono text-[10px] text-muted-foreground">{item.key}</span>
-            <span className="truncate">{item.name}</span>
-          </span>
-        ),
-        onSelect: () => go(item.key),
-      })) }]}
-    />
-  )
-
-  return (
-    <>
-      {/* Collapsed to icons: one button that opens the board search. */}
-      <SidebarGroup className="hidden group-data-[collapsible=icon]:flex">
-        <SidebarMenu>
-          <SidebarMenuItem>
-            {search(
-              <SidebarMenuButton tooltip={`Boards in ${project.team}`} aria-label={`Find a board in ${project.team}`}>
-                <FolderKanbanIcon aria-hidden="true" />
-                <span>Boards</span>
-              </SidebarMenuButton>
-            )}
-          </SidebarMenuItem>
-        </SidebarMenu>
-      </SidebarGroup>
-
-      <Collapsible.Root open={open} onOpenChange={setOpen} asChild>
-        <SidebarGroup className="group-data-[collapsible=icon]:hidden" data-slot="team-boards">
-          <SidebarGroupLabel asChild>
-            <Collapsible.Trigger className="flex w-full items-center gap-1 hover:text-sidebar-foreground">
-              {open ? <ChevronDownIcon aria-hidden="true" /> : <ChevronRightIcon aria-hidden="true" />}
-              <span className="truncate">Boards in {project.team}</span>
-              <span className="ml-auto tabular-nums">{boards.length}</span>
-            </Collapsible.Trigger>
-          </SidebarGroupLabel>
-          <Collapsible.Content>
-            <div className="px-2 pt-1 pb-2">
-              {search(
-                <button
-                  type="button"
-                  className="flex h-8 w-full items-center gap-2 rounded-md border bg-background px-2 text-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
-                >
-                  <SearchIcon aria-hidden="true" className="size-3.5" />
-                  Find a board…
-                </button>
-              )}
-            </div>
-            <SidebarMenu aria-label={`Boards in ${project.team}`}>
-              {listed.map((item) => (
-                <SidebarMenuItem key={item.key}>
-                  <SidebarMenuButton asChild isActive={item.key === project.key} tooltip={item.name}>
-                    <Link href={`/projects/${item.key}/board`} onClick={onPick} aria-current={item.key === project.key ? "page" : undefined}>
-                      <span className="w-8 shrink-0 font-mono text-[10px] text-muted-foreground">{item.key}</span>
-                      <span className="truncate">{item.name}</span>
-                    </Link>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
-            </SidebarMenu>
-            {hidden > 0 ? <p className="px-3 pt-1 text-xs text-muted-foreground">{hidden} more: use Find a board.</p> : null}
-          </Collapsible.Content>
-        </SidebarGroup>
-      </Collapsible.Root>
     </>
   )
 }
