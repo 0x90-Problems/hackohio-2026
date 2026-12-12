@@ -51,6 +51,13 @@
       ]
     },
     {
+      "name": "check_inbox",
+      "description": "What's new for you, in one call.",
+      "scopes": [
+        "tickets:read"
+      ]
+    },
+    {
       "name": "recommend_action",
       "description": "Suggest something for your person to look at or do: a review, a follow-up, a note that looks out of date, a repo or article worth reading.",
       "scopes": []
