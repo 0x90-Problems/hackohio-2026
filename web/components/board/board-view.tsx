@@ -4,11 +4,14 @@ import { useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { AnimatePresence, LayoutGroup, motion } from "motion/react"
+import { toast } from "sonner"
 import {
+  ArrowRightIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
+  ExternalLinkIcon,
+  Link2Icon,
   GripVerticalIcon,
-  MoreHorizontalIcon,
   PencilIcon,
   PlusIcon,
   Trash2Icon,
@@ -23,6 +26,8 @@ import { useOrgPeople } from "@/lib/use-org-people"
 import { NewTicketDialog } from "@/components/board/new-ticket-dialog"
 import { TicketCard, cardCounts } from "@/components/board/ticket-card"
 import { TicketPanelFromUrl, ticketHref, useOpenTicketKey } from "@/components/board/ticket-panel"
+import { type Action, ActionsButton, RightClickActions } from "@/components/action-menu"
+import type { Ticket } from "@/lib/types"
 import { InlineEdit } from "@/components/inline-edit"
 import { useDragScroll } from "@/components/board/use-drag-scroll"
 import {
@@ -47,13 +52,6 @@ import {
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb"
 import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { reviewersOf } from "@/lib/approval"
@@ -117,6 +115,46 @@ export function BoardView({ projectKey }: { projectKey: string }) {
       </main>
     )
   }
+
+  // What you can do with a card: right-click it.
+  const ticketActions = (ticket: Ticket): Action[] => [
+    { key: "open", label: "Open", icon: ExternalLinkIcon, onSelect: () => router.push(ticketHref(ticket.key), { scroll: false }) },
+    {
+      key: "move",
+      label: "Move to",
+      icon: ArrowRightIcon,
+      items: categories
+        .filter((category) => category.slug !== ticket.status)
+        .map((category) => ({ key: category.slug, label: category.name, onSelect: () => store.moveTicket(ticket.key, category.slug) })),
+    },
+    {
+      key: "copy",
+      label: "Copy link",
+      icon: Link2Icon,
+      onSelect: () =>
+        void navigator.clipboard
+          .writeText(new URL(ticketHref(ticket.key), window.location.origin).toString())
+          .then(() => toast.success(`Copied the link to ${ticket.key}`), () => toast.error("Couldn't copy the link")),
+    },
+    {
+      key: "delete",
+      label: "Delete…",
+      icon: Trash2Icon,
+      destructive: true,
+      separatorBefore: true,
+      // Same question as the card's own delete button.
+      onSelect: () => {
+        if (window.confirm(`Delete ${ticket.key}? Only this card is removed.`)) void store.deleteTicket(ticket.key)
+      },
+    },
+  ]
+  // A column's ⋯ menu and its right-click menu.
+  const columnActions = (category: Category, index: number): Action[] => [
+    { key: "edit", label: "Rename or recolor", icon: PencilIcon, onSelect: () => setEditing({ kind: "edit", category }) },
+    { key: "left", label: "Move left", icon: ChevronLeftIcon, disabled: index === 0, onSelect: () => store.moveCategory(projectKey, category.slug, index - 1) },
+    { key: "right", label: "Move right", icon: ChevronRightIcon, disabled: index === categories.length - 1, onSelect: () => store.moveCategory(projectKey, category.slug, index + 1) },
+    { key: "delete", label: "Delete category", icon: Trash2Icon, destructive: true, separatorBefore: true, disabled: categories.length === 1, onSelect: () => setEditing({ kind: "delete", category }) },
+  ]
 
   // Every tag used on this board, offered as suggestions when tagging
   const tagSuggestions = store.tagsOf(projectKey)
@@ -327,6 +365,7 @@ export function BoardView({ projectKey }: { projectKey: string }) {
                           isTarget && "shadow-lg ring-2 ring-foreground/40"
                         )}
                       >
+                        <RightClickActions actions={columnActions(category, index)}>
                         <h2 className="flex items-center gap-2 px-1 text-sm font-semibold">
                           {/* Drag the grip to reorder columns; arrow keys move it too. */}
                           <button
@@ -369,49 +408,9 @@ export function BoardView({ projectKey }: { projectKey: string }) {
                               {columnTickets.length}
                             </motion.span>
                           </AnimatePresence>
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="icon-xs"
-                                aria-label={`Options for ${category.name}`}
-                              >
-                                <MoreHorizontalIcon aria-hidden="true" />
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              <DropdownMenuItem
-                                onSelect={() =>
-                                  setEditing({ kind: "edit", category })
-                                }
-                              >
-                                <PencilIcon aria-hidden="true" /> Rename or recolor
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                disabled={index === 0}
-                                onSelect={() => store.moveCategory(projectKey, category.slug, index - 1)}
-                              >
-                                <ChevronLeftIcon aria-hidden="true" /> Move left
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                disabled={index === categories.length - 1}
-                                onSelect={() => store.moveCategory(projectKey, category.slug, index + 1)}
-                              >
-                                <ChevronRightIcon aria-hidden="true" /> Move right
-                              </DropdownMenuItem>
-                              <DropdownMenuSeparator />
-                              <DropdownMenuItem
-                                variant="destructive"
-                                disabled={categories.length === 1}
-                                onSelect={() =>
-                                  setEditing({ kind: "delete", category })
-                                }
-                              >
-                                <Trash2Icon aria-hidden="true" /> Delete category
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
+                          <ActionsButton label={`Options for ${category.name}`} actions={columnActions(category, index)} className="size-6" />
                         </h2>
+                        </RightClickActions>
                         {columnTickets.map((ticket) => {
                           const isNew = store.newTicketKeys.has(ticket.key)
                           return (
@@ -434,6 +433,7 @@ export function BoardView({ projectKey }: { projectKey: string }) {
                               transition={SPRING}
                             >
                               {/* Plain div for native drag and drop; motion uses its own drag props */}
+                              <RightClickActions actions={ticketActions(ticket)}>
                               <div
                                 draggable
                                 onDragStart={(e) => {
@@ -452,6 +452,7 @@ export function BoardView({ projectKey }: { projectKey: string }) {
                               >
                                 <TicketCard ticket={ticket} isNew={isNew} onDelete={store.deleteTicket} counts={counts.get(ticket.key)} open={ticket.key === openKey} />
                               </div>
+                              </RightClickActions>
                             </motion.div>
                           )
                         })}

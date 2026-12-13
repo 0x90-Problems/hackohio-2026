@@ -15,6 +15,7 @@ import { openFileInNewTab } from "@/lib/file-links"
 import { absoluteTime } from "@/lib/format"
 import { type Crumb, type Folder, foldersApi, ROOT } from "@/lib/folders-api"
 import { ScopeBadge } from "@/components/files/folder-access"
+import { type Action, RightClickActions } from "@/components/action-menu"
 import { isMarkdownFile } from "@/lib/markdown-file"
 import { cn } from "@/lib/utils"
 
@@ -32,6 +33,7 @@ export function ExplorerView({
   onOpenFolder,
   onOpen,
   actions,
+  contextActions,
   selection,
   drag,
 }: {
@@ -45,6 +47,8 @@ export function ExplorerView({
   onOpenFolder: (id: string) => void
   onOpen: (node: Folder) => void
   actions: (node: Folder) => React.ReactNode
+  /** The same actions on right-click. */
+  contextActions?: (node: Folder) => Action[]
   /** Checkboxes and drag and drop; left out in the trash. */
   selection?: Selection
   drag?: NodeDrag
@@ -129,8 +133,8 @@ export function ExplorerView({
               const movable = drag && selection?.can(node)
               const target = drag && node.type === "folder" ? drag.target({ id: node.id, name: node.name, ancestors: listedIn, role: node.role }) : undefined
               return (
+                <RightClickActions key={node.id} actions={contextActions?.(node) ?? []}>
                 <tr
-                  key={node.id}
                   // Selected means ticked; the row being previewed is the current one.
                   aria-selected={selection ? checked : node.id === selectedId}
                   aria-current={selection && node.id === selectedId ? "true" : undefined}
@@ -180,6 +184,7 @@ export function ExplorerView({
                     {actions(node)}
                   </td>
                 </tr>
+                </RightClickActions>
               )
             })}
           </tbody>
