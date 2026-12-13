@@ -5,6 +5,9 @@ import { useState } from "react"
 import { ChevronRightIcon, GripVerticalIcon, PlusIcon } from "@/components/icons"
 import { ColorDot } from "@/components/board/category-dialogs"
 import { DeleteCardButton } from "@/components/board/delete-card-button"
+import { RightClickActions } from "@/components/action-menu"
+import { ExternalLinkIcon, Link2Icon, Trash2Icon } from "@/components/icons"
+import { ticketHref } from "@/components/board/ticket-panel"
 import { useOpenTicketKey } from "@/components/board/ticket-panel"
 import { FieldCell, FieldDialog, type FieldDraft, type Person } from "@/components/board/table-fields"
 import { Button } from "@/components/ui/button"
@@ -204,8 +207,29 @@ export function TableView({
                       </tr>
                     ) : (
                       group.tickets.map((ticket) => (
-                        <tr
+                        <RightClickActions
                           key={ticket.key}
+                          actions={[
+                            { key: "open", label: "Open", icon: ExternalLinkIcon, onSelect: () => onOpenTicket(ticket) },
+                            {
+                              key: "copy",
+                              label: "Copy link",
+                              icon: Link2Icon,
+                              onSelect: () => void navigator.clipboard.writeText(new URL(ticketHref(ticket.key), window.location.origin).toString()),
+                            },
+                            {
+                              key: "delete",
+                              label: "Delete…",
+                              icon: Trash2Icon,
+                              destructive: true,
+                              separatorBefore: true,
+                              onSelect: () => {
+                                if (window.confirm(`Delete ${ticket.key}? Only this card is removed.`)) onDelete(ticket.key)
+                              },
+                            },
+                          ]}
+                        >
+                        <tr
                           aria-current={ticket.key === openKey ? "true" : undefined}
                           className={cn("border-b last:border-b-0", ticket.key === openKey && "bg-muted")}
                         >
@@ -253,6 +277,7 @@ export function TableView({
                             <DeleteCardButton ticketKey={ticket.key} onDelete={onDelete} />
                           </td>
                         </tr>
+                        </RightClickActions>
                       ))
                     )}
                   </tbody>
