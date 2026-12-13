@@ -1,0 +1,44 @@
+# Runs the checks we already have on every pull request and on main (NSB-118): types, lint and
+# tests for the web app. Read-only: no secrets, no deploy. Actions are pinned by SHA, the same
+# versions cloudflare.yml uses.
+name: Checks
+
+on:
+  pull_request:
+    paths: ["web/**", "shared/**", ".github/workflows/checks.yml"]
+  push:
+    branches: [main]
+    paths: ["web/**", "shared/**", ".github/workflows/checks.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      # Route types (PageProps, RouteContext) are generated, not committed.
+      - run: npx next typegen
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
