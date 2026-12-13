@@ -23,6 +23,7 @@ import { useOrgPeople } from "@/lib/use-org-people"
 import { NewTicketDialog } from "@/components/board/new-ticket-dialog"
 import { TicketCard, cardCounts } from "@/components/board/ticket-card"
 import { TicketPanelFromUrl, ticketHref, useOpenTicketKey } from "@/components/board/ticket-panel"
+import { InlineEdit } from "@/components/inline-edit"
 import { useDragScroll } from "@/components/board/use-drag-scroll"
 import {
   filterProjectTickets,
@@ -236,6 +237,10 @@ export function BoardView({ projectKey }: { projectKey: string }) {
           onDueDateChange={store.setDueDate}
           onDatesChange={store.setTicketDates}
           onMoveCategory={(slug, index) => store.moveCategory(projectKey, slug, index)}
+          onRenameCategory={(slug, name) => {
+            const category = categories.find((item) => item.slug === slug)
+            if (category) store.updateCategory(projectKey, slug, { name, color: category.color })
+          }}
           onDelete={store.deleteTicket}
           onFieldsChange={(fields) => store.setProjectFields(projectKey, fields)}
           onFieldValue={store.setTicketField}
@@ -344,9 +349,13 @@ export function BoardView({ projectKey }: { projectKey: string }) {
                             <GripVerticalIcon className="size-4" aria-hidden="true" />
                           </button>
                           <ColorDot color={category.color} />
-                          <span className="min-w-0 flex-1 truncate">
-                            {category.name}
-                          </span>
+                          <InlineEdit
+                            value={category.name}
+                            label={`section ${category.name}`}
+                            maxLength={60}
+                            className="min-w-0 flex-1"
+                            onSave={(name) => store.updateCategory(projectKey, category.slug, { name, color: category.color })}
+                          />
                           {/* The count rolls to its new value */}
                           <AnimatePresence mode="popLayout" initial={false}>
                             <motion.span
@@ -525,6 +534,7 @@ export function BoardView({ projectKey }: { projectKey: string }) {
       onMove={store.moveTicket}
       onTagsChange={store.setTags}
       onDescriptionChange={store.setDescription}
+      onTitleChange={store.setTitle}
       onColorChange={store.setTicketColor}
       onDueDateChange={store.setDueDate}
       onStartDateChange={store.setStartDate}

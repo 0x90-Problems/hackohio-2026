@@ -940,6 +940,23 @@ function useProjectsState() {
     })
   }
 
+  // A card's title, changed from the ticket panel. Empty titles aren't allowed.
+  function setTitle(ticketKey: string, title: string) {
+    const ticket = ticketsRef.current.find((item) => item.key === ticketKey)
+    const next = title.trim()
+    if (!ticket || !next || next === ticket.title) return
+    const updated = { ...ticket, title: next }
+    setTickets((current) => current.map((item) => (item.key === ticketKey ? updated : item)))
+    saveTicket(updated)
+    addEvent({
+      action: EVENT_ACTIONS.TICKET_UPDATED,
+      ticket_key: ticketKey,
+      actor: me,
+      details: { body: `Title: ${next}` },
+      created_at: now(),
+    })
+  }
+
   function setDueDate(ticketKey: string, due_date: string) {
     setTicketDate(ticketKey, "due_date", due_date)
   }
@@ -1087,6 +1104,7 @@ function useProjectsState() {
     moveTicket,
     setTags,
     setDescription,
+    setTitle,
     setTicketColor,
     setDueDate,
     setStartDate,
