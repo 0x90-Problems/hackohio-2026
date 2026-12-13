@@ -38,6 +38,7 @@ export async function POST(request: Request) {
     ticket?: {
       key?: string
       title: string
+      description?: string
       label?: string
       status?: string
       reviewer_id?: string
@@ -124,6 +125,7 @@ export async function POST(request: Request) {
     const ticket = body.ticket
     return forward("/tickets", "POST", {
       title: ticket.title,
+      ...(ticket.description ? { description: ticket.description } : {}),
       ...(ticket.label ? { label: ticket.label } : {}),
       ...(ticket.reviewer_ids?.length ? { reviewer_ids: ticket.reviewer_ids } : ticket.reviewer_id ? { reviewer_id: ticket.reviewer_id } : {}),
       ...(ticket.start_date ? { start_date: ticket.start_date } : {}),
@@ -138,6 +140,8 @@ export async function POST(request: Request) {
     if (ticket.key) {
       return forward(`/tickets/${encodeURIComponent(ticket.key)}`, "PATCH", {
         ...(ticket.title !== undefined ? { title: ticket.title } : {}),
+        // Stored on the board since the description change; "" clears it.
+        ...(ticket.description !== undefined ? { description: ticket.description } : {}),
         ...(ticket.label !== undefined ? { label: ticket.label } : {}),
         ...(ticket.status !== undefined ? { status: ticket.status } : {}),
         // The whole list when the page has one ([] clears); else the single reviewer older pages send.
@@ -148,6 +152,7 @@ export async function POST(request: Request) {
     }
     return forward("/tickets", "POST", {
       title: ticket.title,
+      ...(ticket.description ? { description: ticket.description } : {}),
       ...(ticket.label ? { label: ticket.label } : {}),
       ...(ticket.reviewer_id ? { reviewer_id: ticket.reviewer_id } : {}),
       ...(ticket.due_date ? { due_date: ticket.due_date } : {}),

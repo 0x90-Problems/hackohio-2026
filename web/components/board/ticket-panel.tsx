@@ -37,7 +37,8 @@ import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import { Textarea } from "@/components/ui/textarea"
-import { ExternalLinkIcon, HistoryIcon, XIcon } from "@/components/icons"
+import { ExternalLinkIcon, HistoryIcon, PencilIcon, XIcon } from "@/components/icons"
+import { InlineEdit } from "@/components/inline-edit"
 import { commitUrl } from "@/lib/commit-links"
 import { EmptyState } from "@/components/illustrations"
 import { MarkdownView } from "@/components/markdown-view"
@@ -55,6 +56,7 @@ export type TicketActions = {
   onMove: (ticketKey: string, status: string) => void
   onTagsChange: (ticketKey: string, tags: string[]) => void
   onDescriptionChange: (ticketKey: string, description: string, commit?: boolean) => void
+  onTitleChange: (ticketKey: string, title: string) => void
   onColorChange: (ticketKey: string, color?: CategoryColor) => void
   onDueDateChange: (ticketKey: string, dueDate: string) => void
   onStartDateChange: (ticketKey: string, startDate: string) => void
@@ -250,6 +252,7 @@ function TicketDetail({
   onMove,
   onTagsChange,
   onDescriptionChange,
+  onTitleChange,
   onColorChange,
   onDueDateChange,
   onStartDateChange,
@@ -319,7 +322,7 @@ function TicketDetail({
       <header className="flex flex-col gap-2 border-b p-6 pr-14 @3xl:col-span-2">
         <p className="font-mono text-xs text-muted-foreground">{ticket.key}</p>
         <h2 id={`ticket-title-${ticket.key}`} className="text-2xl font-semibold tracking-tight">
-          {ticket.title}
+          <InlineEdit value={ticket.title} label="title" maxLength={200} onSave={(title) => onTitleChange(ticket.key, title)} />
         </h2>
         <div className="flex flex-wrap items-center gap-2">
           <select
@@ -347,17 +350,10 @@ function TicketDetail({
       </header>
 
       <div className="min-w-0">
-        <section className="flex flex-col gap-2 px-6 pt-6">
-          <Label htmlFor="ticket-description">Description</Label>
-          <Textarea
-            id="ticket-description"
-            className="min-h-24 resize-y"
-            value={ticket.description ?? ""}
-            onChange={(e) => onDescriptionChange(ticket.key, e.target.value)}
-            onBlur={(e) => onDescriptionChange(ticket.key, e.target.value, true)}
-            placeholder="Add a description…"
-          />
-        </section>
+        <DescriptionField
+          value={ticket.description ?? ""}
+          onSave={(description) => onDescriptionChange(ticket.key, description, true)}
+        />
 
         {/* Who's involved */}
         <dl className="grid grid-cols-[6.5rem_1fr] items-center gap-x-4 gap-y-3 p-6 text-sm sm:grid-cols-[8rem_1fr]">
@@ -627,5 +623,78 @@ function TicketDetail({
       ) : null}
 
     </div>
+  )
+}
+
+// The description reads as formatted text. Edit opens a text box with Save and Cancel, so nothing
+// changes until you say so. Ctrl+Enter (or Cmd+Enter) saves; Esc cancels without closing the panel.
+function DescriptionField({ value, onSave }: { value: string; onSave: (next: string) => void }) {
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState(value)
+  const save = () => {
+    if (draft !== value) onSave(draft)
+    setEditing(false)
+  }
+  const cancel = () => {
+    setDraft(value)
+    setEditing(false)
+  }
+  return (
+    <section className="flex flex-col gap-2 px-6 pt-6" aria-label="Description">
+      <div className="flex items-center justify-between gap-2">
+        <Label htmlFor={editing ? "ticket-description" : undefined}>Description</Label>
+        {!editing ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setDraft(value)
+              setEditing(true)
+            }}
+          >
+            <PencilIcon data-icon="inline-start" aria-hidden="true" />
+            Edit
+          </Button>
+        ) : null}
+      </div>
+      {editing ? (
+        <>
+          <Textarea
+            id="ticket-description"
+            autoFocus
+            className="min-h-32 resize-y"
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+                event.preventDefault()
+                save()
+              }
+              if (event.key === "Escape") {
+                event.preventDefault()
+                event.stopPropagation()
+                cancel()
+              }
+            }}
+            placeholder="Add a description… Markdown works: **bold**, `code`, lists, links."
+          />
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" size="sm" onClick={cancel}>
+              Cancel
+            </Button>
+            <Button type="button" variant="outline" size="sm" onClick={save}>
+              Save
+            </Button>
+          </div>
+        </>
+      ) : value.trim() ? (
+        <div className="text-sm">
+          <MarkdownView markdown={value} lineBreaks />
+        </div>
+      ) : (
+        <p className="text-sm text-muted-foreground">No description yet.</p>
+      )}
+    </section>
   )
 }

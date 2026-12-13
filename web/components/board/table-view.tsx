@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 
-import { ChevronRightIcon, GripVerticalIcon, PlusIcon } from "@/components/icons"
+import { ChevronRightIcon, GripVerticalIcon, PencilIcon, PlusIcon } from "@/components/icons"
 import { ColorDot } from "@/components/board/category-dialogs"
 import { DeleteCardButton } from "@/components/board/delete-card-button"
 import { RightClickActions } from "@/components/action-menu"
@@ -27,6 +27,7 @@ export function TableView({
   users,
   onOpenTicket,
   onMoveCategory,
+  onRenameCategory,
   onDelete,
   onFieldsChange,
   onFieldValue,
@@ -37,6 +38,7 @@ export function TableView({
   users: Person[]
   onOpenTicket: (ticket: Ticket) => void
   onMoveCategory?: (slug: string, toIndex: number) => void
+  onRenameCategory?: (slug: string, name: string) => void
   onDelete: (ticketKey: string) => void
   onFieldsChange?: (fields: FieldDraft[]) => Promise<boolean>
   onFieldValue?: (ticketKey: string, field: FieldDef, value: string) => void
@@ -46,6 +48,8 @@ export function TableView({
   const drafts = (): FieldDraft[] => fields.map(({ id, name, type, options }) => ({ id, name, type, ...(options ? { options } : {}) }))
   const [closed, setClosed] = useState<Record<string, boolean>>({})
   const [dropTarget, setDropTarget] = useState<string | null>(null)
+  // The group whose name is being changed.
+  const [renaming, setRenaming] = useState<string | null>(null)
   const openKey = useOpenTicketKey()
   const known = new Set(categories.map((category) => category.slug))
   const extras = tickets
@@ -154,11 +158,34 @@ export function TableView({
                 className={cn("size-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-90")}
               />
               <ColorDot color={group.color} />
-              <span className="min-w-0 flex-1 font-medium whitespace-normal break-words">
-                {group.name}
-              </span>
+              {renaming === group.slug ? (
+                // An input can't sit inside a button: the row turns into the field while renaming.
+                <span className="min-w-0 flex-1" onClick={(event) => event.stopPropagation()}>
+                  <InlineEditField
+                    value={group.name}
+                    onDone={(name) => {
+                      setRenaming(null)
+                      if (name) onRenameCategory?.(group.slug, name)
+                    }}
+                  />
+                </span>
+              ) : (
+                <span className="min-w-0 flex-1 font-medium whitespace-normal break-words">
+                  {group.name}
+                </span>
+              )}
               <span className="text-sm text-muted-foreground tabular-nums">{group.tickets.length}</span>
             </button>
+            {onRenameCategory && known.has(group.slug) && renaming !== group.slug ? (
+              <button
+                type="button"
+                aria-label={`Rename section ${group.name}`}
+                onClick={() => setRenaming(group.slug)}
+                className="mr-3 rounded-sm p-1 text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+              >
+                <PencilIcon className="size-3.5" aria-hidden="true" />
+              </button>
+            ) : null}
             </div>
             {open && (
               // Wide tables (many fields) scroll sideways; titles still wrap.
@@ -288,5 +315,36 @@ export function TableView({
         )
       })}
     </div>
+  )
+}
+
+// The section name while renaming: Enter or clicking away saves, Esc keeps the old name.
+function InlineEditField({ value, onDone }: { value: string; onDone: (name: string | null) => void }) {
+  const [draft, setDraft] = useState(value)
+  const finish = (save: boolean) => {
+    const next = draft.trim()
+    onDone(save && next && next !== value ? next : null)
+  }
+  return (
+    <input
+      autoFocus
+      aria-label={`Edit section ${value}`}
+      value={draft}
+      maxLength={60}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={() => finish(true)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") event.stopPropagation()
+        if (event.key === "Enter") {
+          event.preventDefault()
+          finish(true)
+        }
+        if (event.key === "Escape") {
+          event.preventDefault()
+          finish(false)
+        }
+      }}
+      className="w-full rounded-md border bg-background px-1.5 py-0.5 font-medium focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+    />
   )
 }
