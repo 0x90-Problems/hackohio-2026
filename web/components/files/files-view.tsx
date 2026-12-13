@@ -64,6 +64,7 @@ import {
   wsQuery,
 } from "@/lib/folders-api"
 import { NewFolderDialog, ScopeBadge, ShareDialog } from "@/components/files/folder-access"
+import { type Action, ActionsButton, RightClickActions } from "@/components/action-menu"
 import { FilePanel, NoteDialog, nodeSize } from "@/components/files/file-panels"
 import { ExplorerView } from "@/components/files/explorer"
 import { canEdit, dropHighlight, SelectBox, type Selection, SelectionBar, useNodeDrag } from "@/components/files/selection"
@@ -205,6 +206,29 @@ export function FilesView() {
     go({ folder: folderId, ...(showTrash ? { view: "trash" as const } : {}), mode: next })
   }
 
+  // What you can do with an item: the ⋯ menu and right-click show the same list.
+  function actionList(folder: Folder): Action[] {
+    if (showTrash) {
+      return canEdit(folder.role)
+        ? [{ key: "restore", label: "Restore", icon: HistoryIcon, onSelect: () => void run(() => foldersApi.restore(folder), `Restored ${folder.name}`) }]
+        : []
+    }
+    const open: Action = {
+      key: "open",
+      label: "Open",
+      icon: folder.type === "folder" ? FolderIcon : folder.type === "note" ? FileTextIcon : folder.type === "whiteboard" ? PenToolIcon : FileIcon,
+      onSelect: () => (folder.type === "folder" ? go({ folder: folder.id }) : openNode(folder)),
+    }
+    if (!canEdit(folder.role)) return [open]
+    return [
+      open,
+      { key: "rename", label: "Rename", icon: PencilIcon, separatorBefore: true, onSelect: () => setDialog({ kind: "rename", folder }) },
+      { key: "move", label: "Move", icon: ArrowRightIcon, onSelect: () => setDialog({ kind: "move", nodes: [folder] }) },
+      ...(folder.role === "manager" ? [{ key: "share", label: "Share…", icon: UserPlusIcon, onSelect: () => setDialog({ kind: "share", folder }) }] : []),
+      { key: "trash", label: "Move to trash", icon: ArchiveIcon, destructive: true, separatorBefore: true, onSelect: () => setDialog({ kind: "trash", folder }) },
+    ]
+  }
+
   // The same actions in both layouts.
   function actionsFor(folder: Folder) {
     if (showTrash) {
@@ -220,37 +244,7 @@ export function FilesView() {
         </Button>
       ) : null
     }
-    if (!canEdit(folder.role)) return null
-    return (
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" className="relative z-10 size-8" aria-label={`Actions for ${folder.name}`}>
-            <MoreHorizontalIcon aria-hidden="true" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem onSelect={() => setDialog({ kind: "rename", folder })}>
-            <PencilIcon aria-hidden="true" />
-            Rename
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => setDialog({ kind: "move", nodes: [folder] })}>
-            <ArrowRightIcon aria-hidden="true" />
-            Move
-          </DropdownMenuItem>
-          {folder.role === "manager" ? (
-            <DropdownMenuItem onSelect={() => setDialog({ kind: "share", folder })}>
-              <UserPlusIcon aria-hidden="true" />
-              Share…
-            </DropdownMenuItem>
-          ) : null}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem variant="destructive" onSelect={() => setDialog({ kind: "trash", folder })}>
-            <ArchiveIcon aria-hidden="true" />
-            Move to trash
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    )
+    return <ActionsButton label={`Actions for ${folder.name}`} actions={actionList(folder)} className="relative z-10" />
   }
 
   const openNode = (node: Folder) => {
@@ -672,6 +666,7 @@ export function FilesView() {
             onOpenFolder={(id) => go({ folder: id })}
             onOpen={openNode}
             actions={actionsFor}
+            contextActions={actionList}
             selection={selection}
             drag={dnd}
           />
@@ -690,8 +685,8 @@ export function FilesView() {
                 ? dnd.target({ id: folder.id, name: folder.name, ancestors: [ROOT, ...crumbs.map((crumb) => crumb.id)], role: folder.role })
                 : undefined
             return (
+              <RightClickActions key={folder.id} actions={actionList(folder)}>
               <li
-                key={folder.id}
                 data-selected={checked || undefined}
                 {...(dnd && movable(folder) ? dnd.source(folder) : {})}
                 {...target}
@@ -760,6 +755,7 @@ export function FilesView() {
                 {actionsFor(folder)}
                 </div>
               </li>
+              </RightClickActions>
             )
           })}
         </ul>
