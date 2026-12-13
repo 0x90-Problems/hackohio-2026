@@ -26,7 +26,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { colorFor, LiveProvider, type LiveStatus } from "@/lib/docs-live"
 import { mergeLines, missingVersions } from "@/lib/docs-merge"
-import { type Crumb, type Folder, FoldersError, foldersApi } from "@/lib/folders-api"
+import { type Crumb, docHref, type Folder, folderHref, FoldersError, foldersApi, foldersWorkspace, setFoldersWorkspace } from "@/lib/folders-api"
 import { cleanPageName, nextUntitled } from "@/lib/page-names"
 import { cn } from "@/lib/utils"
 
@@ -90,7 +90,10 @@ const linkClickStaysInApp = {
 }
 
 // A document page: the page tree on the left, the editor on the right.
-export function DocumentView({ documentId }: { documentId: string }) {
+// workspace: another team's, when the document is in a folder they shared (?ws=).
+export function DocumentView({ documentId, workspace = null }: { documentId: string; workspace?: string | null }) {
+  // Before anything below fetches: the page tree loads in its own effects.
+  setFoldersWorkspace(workspace)
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
   // Bumped when a page is added or renamed, so the tree reloads.
@@ -188,7 +191,7 @@ function PageTree({ rootId, currentId, canEdit, version, onChange }: { rootId: s
         try {
           const page = await foldersApi.createNote(parentId, name, "")
           onChange()
-          router.push(`/docs/${encodeURIComponent(page.id)}`)
+          router.push(docHref(page.id))
           return
         } catch (error) {
           if (!(error instanceof FoldersError && error.code === "name_taken") || attempt >= NAME_TRIES) throw error
@@ -203,7 +206,7 @@ function PageTree({ rootId, currentId, canEdit, version, onChange }: { rootId: s
   return (
     <aside aria-label="Pages" className="hidden w-64 shrink-0 flex-col gap-2 border-r bg-muted/30 p-3 md:flex">
       <Button asChild variant="ghost" size="sm" className="justify-start">
-        <Link href={root?.parent_id && root.parent_id !== "root" ? `/files?folder=${encodeURIComponent(root.parent_id)}` : "/files"}>
+        <Link href={root?.parent_id && root.parent_id !== "root" ? folderHref(root.parent_id, foldersWorkspace()) : "/files"}>
           <ChevronLeftIcon aria-hidden="true" /> Folders
         </Link>
       </Button>
@@ -263,7 +266,7 @@ function TreeItem({
         <button type="button" aria-label={open ? `Collapse ${node.name}` : `Expand ${node.name}`} onClick={() => setOpen((o) => !o)} className="rounded p-1 text-muted-foreground hover:text-foreground">
           {open ? <ChevronDownIcon className="size-3.5" aria-hidden="true" /> : <ChevronRightIcon className="size-3.5" aria-hidden="true" />}
         </button>
-        <Link href={`/docs/${encodeURIComponent(node.id)}`} aria-current={current ? "page" : undefined} className="min-w-0 flex-1 truncate py-1">
+        <Link href={docHref(node.id)} aria-current={current ? "page" : undefined} className="min-w-0 flex-1 truncate py-1">
           {node.name}
         </Link>
         {canEdit ? (
@@ -419,7 +422,7 @@ function Editor({ loaded, onRenamed }: { loaded: Loaded; onRenamed: () => void }
           if (!readOnly && !id && editor && editor.state.doc.nodeAt(pos)?.type.name === "pageLink") {
             editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { id: target, name }))
           }
-          router.push(`/docs/${encodeURIComponent(target)}`)
+          router.push(docHref(target))
         } catch (error) {
           toast.error(explain(error))
         }
@@ -593,7 +596,7 @@ function Editor({ loaded, onRenamed }: { loaded: Loaded; onRenamed: () => void }
             {crumb.id === note.id ? (
               <span className="text-foreground">{note.name}</span>
             ) : (
-              <Link href={crumb.id.startsWith("nte_") ? `/docs/${encodeURIComponent(crumb.id)}` : `/files?folder=${encodeURIComponent(crumb.id)}`} className="hover:underline">
+              <Link href={crumb.id.startsWith("nte_") ? docHref(crumb.id) : folderHref(crumb.id, foldersWorkspace())} className="hover:underline">
                 {crumb.name}
               </Link>
             )}
