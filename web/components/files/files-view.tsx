@@ -114,10 +114,12 @@ type View =
 
 // Fetch everything one view needs. No state here, so the effect can ignore
 // a response that arrives after the user has navigated elsewhere.
-async function fetchView(folderId: string, showTrash: boolean): Promise<View> {
+async function fetchView(folderId: string, showTrash: boolean, ws: string | null): Promise<View> {
   try {
     if (!(await foldersApi.enabled())) return { kind: "off" }
     const workspace = await foldersApi.workspace()
+    // The top of another team's workspace isn't open to you: you're here for one shared file.
+    if (ws && folderId === ROOT && !showTrash) return { kind: "ready", workspace, items: [], role: undefined, cursor: null, crumbs: [] }
     if (showTrash) {
       const trash = await foldersApi.listTrash()
       return { kind: "ready", workspace, items: trash.items, role: undefined, cursor: null, crumbs: [] }
@@ -235,7 +237,7 @@ export function FilesView() {
             <ArrowRightIcon aria-hidden="true" />
             Move
           </DropdownMenuItem>
-          {folder.type === "folder" && folder.role === "manager" ? (
+          {folder.role === "manager" ? (
             <DropdownMenuItem onSelect={() => setDialog({ kind: "share", folder })}>
               <UserPlusIcon aria-hidden="true" />
               Share…
@@ -273,8 +275,8 @@ export function FilesView() {
   }, [])
 
   const load = useCallback(
-    () => fetchView(folderId, showTrash).then((view) => apply(viewKey, view)),
-    [folderId, showTrash, viewKey, apply]
+    () => fetchView(folderId, showTrash, ws).then((view) => apply(viewKey, view)),
+    [folderId, showTrash, ws, viewKey, apply]
   )
 
   const reload = useRef(load)
@@ -307,13 +309,27 @@ export function FilesView() {
 
   useEffect(() => {
     let cancelled = false
-    void fetchView(folderId, showTrash).then((view) => {
+    void fetchView(folderId, showTrash, ws).then((view) => {
       if (!cancelled) apply(viewKey, view)
     })
     return () => {
       cancelled = true
     }
-  }, [folderId, showTrash, viewKey, apply])
+  }, [folderId, showTrash, ws, viewKey, apply])
+
+  // ?file= opens that file's panel: a single file someone shared with you.
+  const fileParam = params.get("file")
+  useEffect(() => {
+    if (!fileParam) return
+    let cancelled = false
+    foldersApi.node(fileParam).then(
+      (node) => !cancelled && setDialog({ kind: "file", node }),
+      (error) => !cancelled && toast.error("Couldn't open that file", { description: explain(error) })
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [fileParam, ws])
 
   // Folders other teams shared with you or the whole organization, under your own top folder.
   const [shared, setShared] = useState<SharedFolder[] | null>(null)
@@ -504,6 +520,21 @@ export function FilesView() {
                   <Button variant="outline" onClick={() => setDialog({ kind: "board" })}>
                     <PenToolIcon data-icon="inline-start" aria-hidden="true" />
                     New board
+                  </Button>
+                ) : null}
+                {folderId !== ROOT && role === "manager" ? (
+                  <Button
+                    variant="outline"
+                    onClick={() =>
+                      setDialog({
+                        kind: "share",
+                        // The rev comes from the access the dialog loads.
+                        folder: { id: folderId, type: "folder", name: crumbs.at(-1)?.name ?? "this folder", parent_id: crumbs.at(-2)?.id ?? ROOT, rev: 0 },
+                      })
+                    }
+                  >
+                    <UserPlusIcon data-icon="inline-start" aria-hidden="true" />
+                    Share
                   </Button>
                 ) : null}
                 <Button onClick={() => setDialog({ kind: "create" })}>
@@ -875,10 +906,18 @@ function SharedSections({ items }: { items: SharedFolder[] }) {
                 key={`${folder.ws_id}:${folder.id}`}
                 className="group relative flex items-start gap-3 rounded-xl border bg-card p-4 transition-shadow hover:-translate-y-0.5 hover:shadow-md motion-safe:transition-transform motion-safe:animate-in motion-safe:fade-in motion-safe:duration-200"
               >
-                <FolderIcon className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                {folder.type === "note" ? (
+                  <FileTextIcon className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                ) : folder.type === "whiteboard" ? (
+                  <PenToolIcon className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                ) : folder.type === "file" ? (
+                  <FileIcon className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                ) : (
+                  <FolderIcon className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                )}
                 <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                   <Link
-                    href={folderHref(folder.id, folder.ws_id)}
+                    href={sharedHref(folder)}
                     className="truncate font-medium after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50"
                   >
                     {folder.name}
@@ -896,6 +935,15 @@ function SharedSections({ items }: { items: SharedFolder[] }) {
       ))}
     </div>
   )
+}
+
+// Where a shared item opens: folders in Folders, documents and boards on their own pages, and
+// a single file in Folders' file panel, all in the team's workspace that shared it.
+function sharedHref(item: SharedFolder) {
+  if (item.type === "note") return `/docs/${encodeURIComponent(item.id)}${wsQuery(item.ws_id)}`
+  if (item.type === "whiteboard") return `/boards/${encodeURIComponent(item.id)}${wsQuery(item.ws_id)}`
+  if (item.type === "file") return `/files?ws=${encodeURIComponent(item.ws_id)}&file=${encodeURIComponent(item.id)}`
+  return folderHref(item.id, item.ws_id)
 }
 
 function SharedFrom({ team }: { team: string }) {
