@@ -383,7 +383,8 @@ export function NewFolderDialog({
   )
 }
 
-/** Share: change who a folder is for and who has been given it. Managers only. */
+/** Share: change who a folder, file, document or board is for, and who has been given it.
+ * Managers only (people manage what they created). */
 export function ShareDialog({ folder, onClose, onSaved }: { folder: Folder; onClose: () => void; onSaved: () => void }) {
   const directory = useDirectory()
   const me = useAuthUser()?._id ?? ""
@@ -429,7 +430,11 @@ export function ShareDialog({ folder, onClose, onSaved }: { folder: Folder; onCl
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Share “{folder.name}”</DialogTitle>
-          <DialogDescription>Choose who it&apos;s for. Everything inside follows it unless set differently.</DialogDescription>
+          <DialogDescription>
+            {folder.type === "folder"
+              ? "Choose who it's for. Everything inside follows it unless set differently."
+              : "Choose who it's for, or let it follow the folder it's in."}
+          </DialogDescription>
         </DialogHeader>
         {error ? (
           <p role="alert" className="text-sm text-destructive">
@@ -454,7 +459,7 @@ export function ShareDialog({ folder, onClose, onSaved }: { folder: Folder; onCl
               directory={directory}
               allowInherit
               parentName={access?.effective_from?.name}
-              teamDefault={folder.parent_id === "root" ? (access?.team_name ?? "the team") : undefined}
+              teamDefault={folder.parent_id === "root" && !access?.effective_from ? (access?.team_name ?? "the team") : undefined}
             />
           </>
         )}
