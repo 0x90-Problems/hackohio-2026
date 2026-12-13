@@ -27,6 +27,7 @@ import {
 import { fromWebToken } from "@aws-sdk/credential-provider-web-identity"
 
 import { ASSISTANT_SYSTEM_PROMPT, ASSISTANT_TOOLS } from "@/lib/assistant/tools"
+import { proxyBoard } from "@/lib/board-proxy"
 
 export const runtime = "nodejs"
 
@@ -118,7 +119,22 @@ export function GET() {
   return Response.json({ ai: hasCredentials(), guardrail: Boolean(guardrail()), model: modelLabel() })
 }
 
+// Only signed-in people may spend model calls (NSB-102). The board checks the bearer, the same way
+// /api/session does: 401 means signed out; "no org yet" (403/404) is still a signed-in person.
+async function refuseSignedOut(request: Request): Promise<Response | null> {
+  const signedOut = () => Response.json({ error: "Sign in to use Nutty" }, { status: 401 })
+  if (!request.headers.get("authorization")) return signedOut()
+  const check = await proxyBoard(new Request(request.url, { method: "GET", headers: request.headers }), "/me/membership")
+  if (check.status === 401) return signedOut()
+  if (!check.ok && check.status !== 403 && check.status !== 404) {
+    return Response.json({ error: "Couldn't check your sign-in. Try again." }, { status: 503 })
+  }
+  return null
+}
+
 export async function POST(request: Request) {
+  const refused = await refuseSignedOut(request)
+  if (refused) return refused
   if (!hasCredentials()) {
     return Response.json(
       { error: "No AWS credentials or region set for Bedrock" },

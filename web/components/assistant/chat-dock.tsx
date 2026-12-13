@@ -13,6 +13,8 @@ import type {
 
 import { DEFAULT_PROJECT_KEY } from "@/lib/mock-data"
 import { useAuthUser } from "@/components/auth/auth-gate"
+import { readSession } from "@/lib/board-auth"
+import { boardContextHeaders } from "@/lib/team-choice"
 import { cn } from "@/lib/utils"
 import { looksLikeMarkdown } from "@/lib/markdown-text"
 import { ASSISTANT_SUGGESTIONS, offlineReply } from "@/lib/assistant/offline"
@@ -166,7 +168,12 @@ export function ChatDock() {
     for (let round = 0; round < MAX_ROUNDS; round++) {
       const response = await fetch("/api/chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        // The route only answers signed-in people.
+        headers: {
+          "Content-Type": "application/json",
+          ...boardContextHeaders(),
+          ...(readSession()?.secret ? { authorization: `Bearer ${readSession()!.secret}` } : {}),
+        },
         body: JSON.stringify({ messages: history.current }),
       }).catch(() => null)
       if (!response?.ok || !response.body) {
