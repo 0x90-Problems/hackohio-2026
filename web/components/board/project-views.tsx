@@ -106,6 +106,7 @@ export function ProjectViews({
   onDueDateChange,
   onDatesChange,
   onMoveCategory,
+  onRenameCategory,
   onDelete,
   onFieldsChange,
   onFieldValue,
@@ -122,6 +123,7 @@ export function ProjectViews({
   onDueDateChange: (ticketKey: string, date: string) => void
   onDatesChange: (ticketKey: string, start: string, due: string) => void
   onMoveCategory: (slug: string, toIndex: number) => void
+  onRenameCategory?: (slug: string, name: string) => void
   onDelete: (ticketKey: string) => void
   onFieldsChange?: (fields: FieldDraft[]) => Promise<boolean>
   onFieldValue?: (ticketKey: string, field: FieldDef, value: string) => void
@@ -164,6 +166,7 @@ export function ProjectViews({
           users={owners}
           onOpenTicket={onOpenTicket}
           onMoveCategory={onMoveCategory}
+          onRenameCategory={onRenameCategory}
           onDelete={onDelete}
           onFieldsChange={onFieldsChange}
           onFieldValue={onFieldValue}
