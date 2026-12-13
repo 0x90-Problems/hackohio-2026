@@ -27,6 +27,9 @@ export async function proxyBoard(request: Request, path: string, origin?: URL | 
   if (idempotency && idempotency.length <= 100) headers.set("idempotency-key", idempotency)
   // Which of your teams you're working in; each service checks you're on it.
   copyContextHeaders(request.headers, headers)
+  // Folders: another team's workspace holding a folder shared with you. The files API checks it.
+  const workspace = request.headers.get("x-nutshell-workspace")
+  if (workspace && /^ws_[A-Za-z0-9_-]{1,64}$/.test(workspace)) headers.set("x-nutshell-workspace", workspace)
   const forwarded = request.headers.get("x-forwarded-for")
   if (forwarded) headers.set("x-forwarded-for", forwarded)
   const shadow = request.headers.get("x-nutshell-mcp-path")

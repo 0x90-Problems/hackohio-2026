@@ -14,6 +14,7 @@ import { MarkdownView } from "@/components/markdown-view"
 import { openFileInNewTab } from "@/lib/file-links"
 import { absoluteTime } from "@/lib/format"
 import { type Crumb, type Folder, foldersApi, ROOT } from "@/lib/folders-api"
+import { ScopeBadge } from "@/components/files/folder-access"
 import { isMarkdownFile } from "@/lib/markdown-file"
 import { cn } from "@/lib/utils"
 
@@ -434,10 +435,12 @@ function Preview({ node, showTrash, onOpen }: { node: Folder; showTrash: boolean
             </dd>
           </>
         )}
-        {node.acl_mode === "restricted" && (
+        {node.scope && node.scope !== "inherit" && (
           <>
             <dt className="text-muted-foreground">Access</dt>
-            <dd>Restricted</dd>
+            <dd>
+              <ScopeBadge scope={node.scope} />
+            </dd>
           </>
         )}
       </dl>

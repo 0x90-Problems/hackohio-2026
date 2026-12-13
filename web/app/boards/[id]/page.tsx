@@ -7,7 +7,9 @@ export const metadata: Metadata = {
   title: pageTitle("Whiteboard"),
 }
 
-export default async function BoardPage({ params }: PageProps<"/boards/[id]">) {
+export default async function BoardPage({ params, searchParams }: PageProps<"/boards/[id]">) {
   const { id } = await params
-  return <BoardView boardId={id} />
+  // In a folder another team shared: that team's workspace.
+  const { ws } = await searchParams
+  return <BoardView boardId={id} workspace={typeof ws === "string" ? ws : null} />
 }

@@ -28,7 +28,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Skeleton } from "@/components/ui/skeleton"
 import { visibleAgentName } from "@/lib/agent-label"
-import { foldersApi, FoldersError, ROOT, type Version } from "@/lib/folders-api"
+import { foldersApi, FoldersError, ROOT, setFoldersWorkspace, type Version } from "@/lib/folders-api"
 import type { Actor } from "@/lib/types"
 import { useBoardDirectory } from "@/lib/use-board-directory"
 import { type AgentActivity, type BoardInfo, type BoardSettings, type WireElement, WhiteboardError, whiteboardApi } from "@/lib/whiteboard-api"
@@ -86,7 +86,10 @@ function colorFor(id: string) {
   return { background: stroke, stroke }
 }
 
-export function BoardView({ boardId }: { boardId: string }) {
+// workspace: another team's, when the board is in a folder they shared (?ws=). Its file calls
+// use it; live drawing there still goes through the whiteboard service's own access check.
+export function BoardView({ boardId, workspace = null }: { boardId: string; workspace?: string | null }) {
+  setFoldersWorkspace(workspace)
   const { resolvedTheme } = useTheme()
   const account = useAuthUser()
   const { people, agents } = useBoardDirectory()

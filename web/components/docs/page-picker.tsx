@@ -5,7 +5,7 @@ import Link from "next/link"
 import type { Editor } from "@tiptap/core"
 
 import { FileTextIcon, PlusIcon } from "@/components/icons"
-import { type Folder, foldersApi } from "@/lib/folders-api"
+import { docHref, type Folder, foldersApi } from "@/lib/folders-api"
 import { cn } from "@/lib/utils"
 
 const MAX_SHOWN = 8
@@ -163,7 +163,7 @@ export function Backlinks({ documentId }: { documentId: string }) {
         <ul className="flex flex-col gap-1">
           {items.map((item) => (
             <li key={item.id}>
-              <Link href={`/docs/${encodeURIComponent(item.id)}`} className="inline-flex max-w-full items-center gap-2 text-sm hover:underline">
+              <Link href={docHref(item.id)} className="inline-flex max-w-full items-center gap-2 text-sm hover:underline">
                 <FileTextIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                 <span className="truncate">{item.name}</span>
               </Link>

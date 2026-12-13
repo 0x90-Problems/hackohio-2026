@@ -20,6 +20,8 @@ export type Folder = {
   name: string
   rev: number
   acl_mode?: "inherit" | "restricted"
+  // Folders only: who it's for. inherit = the same as the folder it's in.
+  scope?: FolderScope
   created_by?: Actor
   created_at?: string
   updated_at?: string
@@ -55,6 +57,59 @@ export type ResolvedFile = {
 export type UploadState = { status: "waiting_for_upload" | "scanning" | "committed"; file?: Folder; version?: number }
 
 export type Workspace = { ws_id: string; team_name: string; teams?: string[]; role: "owner" | "member"; root_id: string }
+
+// Who a folder is for: listed people (private), listed teams plus people (shared), or the whole
+// organization (open, view only unless raised). inherit follows the folder it's in.
+export type FolderScope = "inherit" | "private" | "shared" | "open"
+export type Role = NonNullable<Folder["role"]>
+// user:<id>, team:<team id> or org:<org id>
+export type Grant = { principal: string; role: Role }
+export type FolderAccess = {
+  id: string
+  rev?: number
+  role?: Role
+  scope: FolderScope | "team"
+  grants: (Grant & { granted_by?: Actor; granted_at?: string })[]
+  // What applies here: this folder's scope, the nearest one above it, or "team" (the owning
+  // team's default).
+  effective_scope: FolderScope | "team"
+  effective_from?: Crumb
+  team_name?: string
+}
+// A folder another team shared with you, your team or the whole organization.
+export type SharedFolder = Folder & { ws_id: string; team_name?: string; section: "shared" | "organization" }
+
+// Another team's workspace this page is working in (a folder shared from there). Every call
+// names it, and the files API allows only what was shared. Null is your own team's folders.
+let viewWorkspace: string | null = null
+
+export function setFoldersWorkspace(ws: string | null) {
+  viewWorkspace = ws && /^ws_[A-Za-z0-9_-]{1,64}$/.test(ws) ? ws : null
+}
+
+/** The workspace set by setFoldersWorkspace, or null for your own team's. */
+export function foldersWorkspace(): string | null {
+  return viewWorkspace
+}
+
+/** A document's address, in the workspace this page is working in. */
+export function docHref(id: string) {
+  return `/docs/${encodeURIComponent(id)}${wsQuery(viewWorkspace)}`
+}
+
+/** The query that keeps a page in another team's workspace: "?ws=..." or "". */
+export function wsQuery(ws: string | null | undefined, join: "?" | "&" = "?") {
+  return ws ? `${join}ws=${encodeURIComponent(ws)}` : ""
+}
+
+/** A folder's address in Folders, in its team's workspace. */
+export function folderHref(folderId: string, ws?: string | null) {
+  if (folderId === ROOT && !ws) return "/files"
+  const search = new URLSearchParams()
+  if (folderId !== ROOT) search.set("folder", folderId)
+  if (ws) search.set("ws", ws)
+  return `/files?${search.toString()}`
+}
 export type Crumb = { id: string; name: string }
 
 export class FoldersError extends Error {
@@ -76,6 +131,7 @@ async function call<T>(path: string, init: { method?: string; body?: unknown; re
   // Not If-Match: Vercel's edge evaluates If-Match against its own response and
   // answers 412 before the request reaches the files API. The proxy converts it.
   if (init.rev !== undefined) headers["x-fs-rev"] = String(init.rev)
+  if (viewWorkspace) headers["x-nutshell-workspace"] = viewWorkspace
   let response: Response
   try {
     response = await teamFetch(`/api/fs/${path}`, {
@@ -121,6 +177,14 @@ export const foldersApi = {
     ),
   path: (id: string) => call<{ items: Crumb[] }>(`folders/${seg(id)}/path`),
   create: (parentId: string, name: string) => call<Folder>("folders", { method: "POST", body: { parent_id: parentId, name } }),
+  // A folder that's private, shared or open from the start. People only; the creator manages it.
+  createScoped: (parentId: string, name: string, scope: FolderScope, grants: Grant[]) =>
+    call<Folder>("folders", { method: "POST", body: { parent_id: parentId, name, scope, grants } }),
+  access: (id: string) => call<FolderAccess>(`folders/${seg(id)}/acl`),
+  // Replaces who the folder is for and its whole list of grants.
+  setAccess: (folder: { id: string; rev: number }, scope: FolderScope, grants: Grant[]) =>
+    call<Folder>(`folders/${seg(folder.id)}/acl`, { method: "PUT", body: { scope, grants, replace: true }, rev: folder.rev }),
+  shared: () => call<{ items: SharedFolder[] }>("shared"),
   rename: (node: Folder, name: string) => call<Folder>(base(node), { method: "PATCH", body: { name }, rev: node.rev }),
   move: (node: Folder, parentId: string) => call<Folder>(base(node), { method: "PATCH", body: { parent_id: parentId }, rev: node.rev }),
   trash: (node: Folder) => call<Folder>(base(node), { method: "DELETE", rev: node.rev }),

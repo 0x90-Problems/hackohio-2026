@@ -9,6 +9,9 @@ import { ActorBadge } from "@/components/actor-badge"
 import {
   ArchiveIcon,
   ArrowRightIcon,
+  Building2Icon,
+  UserPlusIcon,
+  UsersIcon,
   FileIcon,
   FileTextIcon,
   FolderIcon,
@@ -48,7 +51,19 @@ import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 import { timeAgo } from "@/lib/format"
 import { cn } from "@/lib/utils"
-import { type Crumb, type Folder, FoldersError, foldersApi, ROOT, type Workspace } from "@/lib/folders-api"
+import {
+  type Crumb,
+  type Folder,
+  FoldersError,
+  folderHref,
+  foldersApi,
+  ROOT,
+  setFoldersWorkspace,
+  type SharedFolder,
+  type Workspace,
+  wsQuery,
+} from "@/lib/folders-api"
+import { NewFolderDialog, ScopeBadge, ShareDialog } from "@/components/files/folder-access"
 import { FilePanel, NoteDialog, nodeSize } from "@/components/files/file-panels"
 import { ExplorerView } from "@/components/files/explorer"
 import { canEdit, dropHighlight, SelectBox, type Selection, SelectionBar, useNodeDrag } from "@/components/files/selection"
@@ -72,6 +87,7 @@ type Dialogs =
   | { kind: "rename"; folder: Folder }
   | { kind: "move"; nodes: Folder[] }
   | { kind: "trash"; folder: Folder }
+  | { kind: "share"; folder: Folder }
   | null
 
 function explain(error: unknown) {
@@ -132,6 +148,10 @@ export function FilesView() {
   const params = useSearchParams()
   const folderId = params.get("folder") || ROOT
   const showTrash = params.get("view") === "trash"
+  // Another team's workspace, for a folder shared from there (?ws=). Set before anything below
+  // fetches: the explorer's tree loads in its own effects, which run before this page's.
+  const ws = params.get("ws")
+  setFoldersWorkspace(ws)
   // Two layouts over the same data: cards (grid) or tree + list + preview (explorer).
   // Explorer is the default; ?mode=grid (or this browser's last choice) switches to cards.
   const mode: "grid" | "explorer" = (params.get("mode") ?? storedMode()) === "grid" ? "grid" : "explorer"
@@ -139,7 +159,7 @@ export function FilesView() {
   const [state, setState] = useState<"off" | "no_team" | "ready" | "error">("ready")
   // Which view the data on screen belongs to; anything else is still loading.
   const [loadedFor, setLoadedFor] = useState<string | null>(null)
-  const viewKey = `${folderId}|${showTrash ? "trash" : "folders"}`
+  const viewKey = `${ws ?? ""}|${folderId}|${showTrash ? "trash" : "folders"}`
   const [workspace, setWorkspace] = useState<Workspace | null>(null)
   const [items, setItems] = useState<Folder[]>([])
   const [role, setRole] = useState<Folder["role"]>()
@@ -163,13 +183,15 @@ export function FilesView() {
     (next: { folder?: string; view?: "trash"; mode?: "grid" | "explorer" }) => {
       const search = new URLSearchParams()
       if (next.folder && next.folder !== ROOT) search.set("folder", next.folder)
+      // Stay in the team's workspace this page is in, except at the top: that's your own.
+      if (ws && next.folder && next.folder !== ROOT) search.set("ws", ws)
       if (next.view) search.set("view", next.view)
       const nextMode = next.mode ?? mode
       if (nextMode === "grid") search.set("mode", "grid")
       const query = search.toString()
       router.push(query ? `/files?${query}` : "/files")
     },
-    [router, mode]
+    [router, mode, ws]
   )
 
   function setMode(next: "grid" | "explorer") {
@@ -213,6 +235,12 @@ export function FilesView() {
             <ArrowRightIcon aria-hidden="true" />
             Move
           </DropdownMenuItem>
+          {folder.type === "folder" && folder.role === "manager" ? (
+            <DropdownMenuItem onSelect={() => setDialog({ kind: "share", folder })}>
+              <UserPlusIcon aria-hidden="true" />
+              Share…
+            </DropdownMenuItem>
+          ) : null}
           <DropdownMenuSeparator />
           <DropdownMenuItem variant="destructive" onSelect={() => setDialog({ kind: "trash", folder })}>
             <ArchiveIcon aria-hidden="true" />
@@ -224,9 +252,9 @@ export function FilesView() {
   }
 
   const openNode = (node: Folder) => {
-    if (node.type === "whiteboard") return router.push(`/boards/${encodeURIComponent(node.id)}`)
+    if (node.type === "whiteboard") return router.push(`/boards/${encodeURIComponent(node.id)}${wsQuery(ws)}`)
     // Documents open in the full-page editor.
-    if (node.type === "note") return router.push(`/docs/${encodeURIComponent(node.id)}`)
+    if (node.type === "note") return router.push(`/docs/${encodeURIComponent(node.id)}${wsQuery(ws)}`)
     setDialog(node.type === "file" ? { kind: "file", node } : null)
   }
 
@@ -286,6 +314,21 @@ export function FilesView() {
       cancelled = true
     }
   }, [folderId, showTrash, viewKey, apply])
+
+  // Folders other teams shared with you or the whole organization, under your own top folder.
+  const [shared, setShared] = useState<SharedFolder[] | null>(null)
+  const showShared = !ws && folderId === ROOT && !showTrash
+  useEffect(() => {
+    if (!showShared) return
+    let cancelled = false
+    foldersApi.shared().then(
+      (page) => !cancelled && setShared(page.items),
+      () => !cancelled && setShared([])
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [showShared, viewKey])
 
   const phase = loadedFor === viewKey ? state : "loading"
   // Moving between folders keeps the page in place; only the list itself reloads.
@@ -406,7 +449,7 @@ export function FilesView() {
             Folders
           </h1>
           <p className="text-muted-foreground">
-            {workspace ? `Shared files for the ${teamName} team.` : "Your team's shared folders."}
+            {ws && workspace ? `Shared with you from the ${teamName} team.` : workspace ? `Shared files for the ${teamName} team.` : "Your team's shared folders."}
           </p>
         </div>
         {showPage && (
@@ -500,7 +543,7 @@ export function FilesView() {
                   ) : (
                     <BreadcrumbLink asChild>
                       <Link
-                        href={`/files?folder=${encodeURIComponent(crumb.id)}`}
+                        href={folderHref(crumb.id, ws)}
                         className={cn("rounded-sm px-1", drag.overId === crumb.id && dropHighlight)}
                         {...drag.target({ id: crumb.id, name: crumb.name, ancestors: [ROOT, ...crumbs.slice(0, index).map((above) => above.id)] })}
                       >
@@ -661,7 +704,7 @@ export function FilesView() {
                     </button>
                   ) : (
                     <Link
-                      href={`/files?folder=${encodeURIComponent(folder.id)}`}
+                      href={folderHref(folder.id, ws)}
                       className="truncate font-medium after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50"
                     >
                       {folder.name}
@@ -680,7 +723,7 @@ export function FilesView() {
                         {folder.size !== undefined ? ` · ${nodeSize(folder.size)}` : ""}
                       </span>
                     )}
-                    {folder.acl_mode === "restricted" && <span className="rounded border px-1">Restricted</span>}
+                    <ScopeBadge scope={folder.scope} />
                   </div>
                 </div>
                 {actionsFor(folder)}
@@ -691,6 +734,8 @@ export function FilesView() {
         </ul>
       )}
 
+      {showShared && shared && shared.length > 0 ? <SharedSections items={shared} /> : null}
+
       {phase === "ready" && cursor && !showTrash && (
         <Button variant="outline" className="self-center" onClick={() => void loadMore()}>
           Load more
@@ -698,17 +743,36 @@ export function FilesView() {
       )}
 
       <NameDialog
-        open={dialog?.kind === "create" || dialog?.kind === "rename"}
-        title={dialog?.kind === "rename" ? "Rename folder" : "New folder"}
+        open={dialog?.kind === "rename"}
+        title="Rename folder"
         initial={dialog?.kind === "rename" ? dialog.folder.name : ""}
-        submitLabel={dialog?.kind === "rename" ? "Rename" : "Create"}
+        submitLabel="Rename"
         onClose={() => setDialog(null)}
-        onSubmit={(name) =>
-          dialog?.kind === "rename"
-            ? run(() => foldersApi.rename(dialog.folder, name), `Renamed to ${name}`)
-            : run(() => foldersApi.create(folderId, name), `Created ${name}`)
-        }
+        onSubmit={(name) => (dialog?.kind === "rename" ? run(() => foldersApi.rename(dialog.folder, name), `Renamed to ${name}`) : Promise.resolve())}
       />
+
+      <NewFolderDialog
+        open={dialog?.kind === "create"}
+        parentId={folderId}
+        parentName={crumbs.at(-1)?.name}
+        onClose={() => setDialog(null)}
+        onCreated={(created) => {
+          toast.success(`Created ${created.name}`)
+          setDialog(null)
+          void load()
+        }}
+      />
+
+      {dialog?.kind === "share" && (
+        <ShareDialog
+          folder={dialog.folder}
+          onClose={() => setDialog(null)}
+          onSaved={() => {
+            setDialog(null)
+            void load()
+          }}
+        />
+      )}
 
       <NameDialog
         open={dialog?.kind === "document"}
@@ -788,6 +852,54 @@ export function FilesView() {
       </Dialog>
     </main>
   )
+}
+
+// Folders other teams shared: with you or your team ("Shared with me"), or with the whole
+// organization ("Organization"). Each opens in its own team's workspace.
+function SharedSections({ items }: { items: SharedFolder[] }) {
+  const groups = [
+    { key: "shared", title: "Shared with me", icon: UsersIcon, items: items.filter((item) => item.section === "shared") },
+    { key: "organization", title: "Organization", icon: Building2Icon, items: items.filter((item) => item.section === "organization") },
+  ].filter((group) => group.items.length > 0)
+  return (
+    <div className="flex flex-col gap-6">
+      {groups.map(({ key, title, icon: Icon, items: list }) => (
+        <section key={key} aria-label={title} className="flex flex-col gap-3">
+          <h2 className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+            <Icon className="size-4" aria-hidden="true" />
+            {title}
+          </h2>
+          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {list.map((folder) => (
+              <li
+                key={`${folder.ws_id}:${folder.id}`}
+                className="group relative flex items-start gap-3 rounded-xl border bg-card p-4 transition-shadow hover:-translate-y-0.5 hover:shadow-md motion-safe:transition-transform motion-safe:animate-in motion-safe:fade-in motion-safe:duration-200"
+              >
+                <FolderIcon className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                  <Link
+                    href={folderHref(folder.id, folder.ws_id)}
+                    className="truncate font-medium after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50"
+                  >
+                    {folder.name}
+                  </Link>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                    {folder.team_name ? <SharedFrom team={folder.team_name} /> : null}
+                    <span>{folder.role === "viewer" ? "Can view" : folder.role === "manager" ? "Can manage" : "Can edit"}</span>
+                    <ScopeBadge scope={folder.scope} />
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  )
+}
+
+function SharedFrom({ team }: { team: string }) {
+  return <span>From {useTeamLabel(team)}</span>
 }
 
 function NameDialog({
