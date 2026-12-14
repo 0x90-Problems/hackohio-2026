@@ -16,6 +16,7 @@ export function InlineEdit({
   inputClassName,
   maxLength = 200,
   canEdit = true,
+  wrap = false,
 }: {
   value: string
   onSave: (next: string) => void
@@ -25,6 +26,8 @@ export function InlineEdit({
   inputClassName?: string
   maxLength?: number
   canEdit?: boolean
+  // Long text wraps onto more lines (a ticket title); otherwise it's cut off with "…" (a column name).
+  wrap?: boolean
 }) {
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(value)
@@ -74,8 +77,8 @@ export function InlineEdit({
     setEditing(true)
   }
   return (
-    <span className={cn("group/inline inline-flex min-w-0 max-w-full items-center gap-1.5", className)}>
-      <button type="button" onClick={start} className="min-w-0 truncate text-left" title={`Click to rename`}>
+    <span className={cn("group/inline inline-flex min-w-0 max-w-full gap-1.5", wrap ? "items-baseline" : "items-center", className)}>
+      <button type="button" onClick={start} className={cn("min-w-0 text-left", wrap ? "break-words whitespace-normal" : "truncate")} title="Click to rename">
         {value}
       </button>
       <button
