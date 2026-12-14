@@ -121,13 +121,13 @@ export function OutlinePanel({
               key={row.id}
               id={`wb-outline-${row.id}`}
               data-row={row.id}
+              style={row.depth ? { marginLeft: `${row.depth}rem` } : undefined}
               role="option"
               aria-selected={selected.has(row.id)}
               aria-label={describeRow(row)}
               onClick={() => show(row)}
               className={cn(
                 "flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted",
-                row.inFrame && "ml-4",
                 active?.id === row.id && "bg-muted ring-1 ring-border",
                 selected.has(row.id) && "font-medium"
               )}
