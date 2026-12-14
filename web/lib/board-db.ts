@@ -192,6 +192,19 @@ export function saveTicketStatus(ticket: Ticket) {
   return ticketCall({ kind: "ticket", ticket: ticketPayload(ticket) }, "Could not save to the database")
 }
 
+export async function saveProjectName(key: string, name: string) {
+  const response = await fetch("/api/board", {
+    method: "POST",
+    headers: authHeaders({ "content-type": "application/json" }),
+    body: JSON.stringify({ kind: "projectName", key, name }),
+  }).catch(() => null)
+  if (!response) throw new Error("Couldn't reach the board. Check your connection and try again.")
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { error?: { message?: string } } | null
+    throw new Error(body?.error?.message ?? "Could not rename the project")
+  }
+}
+
 export async function saveProjectApproval(key: string, approval: ApprovalMode) {
   const response = await fetch("/api/board", {
     method: "POST",

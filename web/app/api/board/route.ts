@@ -29,6 +29,7 @@ export async function POST(request: Request) {
     team?: string
     archived?: boolean
     approval?: string
+    name?: string
     reason?: string
     columns?: { slug: string; name: string; color: string }[]
     moveTicketsTo?: string
@@ -90,6 +91,9 @@ export async function POST(request: Request) {
   }
   if (body.kind === "projectArchived" && body.key && typeof body.archived === "boolean") {
     return forward(`/projects/${encodeURIComponent(body.key)}`, "PATCH", { archived: body.archived })
+  }
+  if (body.kind === "projectName" && body.key && typeof body.name === "string") {
+    return forward(`/projects/${encodeURIComponent(body.key)}`, "PATCH", { name: body.name })
   }
   if (body.kind === "projectApproval" && body.key && body.approval) {
     return forward(`/projects/${encodeURIComponent(body.key)}`, "PATCH", { approval: body.approval })

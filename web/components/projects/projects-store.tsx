@@ -30,6 +30,7 @@ import {
   saveEvent,
   saveProject,
   saveProjectApproval,
+  saveProjectName,
   saveProjectArchived,
   saveProjectColumns,
   saveProjectFields,
@@ -467,6 +468,22 @@ function useProjectsState() {
       created_at: now(),
     })
     toast.success(`Sent ${ticketKey} back`)
+  }
+
+  // A project's name; put back if the board refuses (only team managers and org admins may).
+  async function renameProject(key: string, raw: string) {
+    const project = projects.find((item) => item.key === key)
+    const name = raw.trim()
+    if (!project || !name || name === project.name) return
+    const setName = (value: string) => setProjects((current) => current.map((item) => (item.key === key ? { ...item, name: value } : item)))
+    setName(name)
+    try {
+      await trackedProjectSave(() => saveProjectName(key, name))
+      toast.success(`Renamed to ${name}`)
+    } catch (error) {
+      setName(project.name)
+      toast.error("Couldn't rename the project", { description: error instanceof Error ? error.message : undefined })
+    }
   }
 
   async function setProjectApproval(key: string, approval: ApprovalMode) {
@@ -1098,6 +1115,7 @@ function useProjectsState() {
     createProject,
     archiveProject,
     setProjectApproval,
+    renameProject,
     moveProject,
     deleteProject,
     createTicket,
