@@ -136,7 +136,9 @@ export function RightClickActions({ actions, children }: { actions: Action[]; ch
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
-      <ContextMenuContent>
+      {/* Don't hand focus back to the item on close: an action that opens a dialog (Rename, Share)
+          would see that as clicking away and close it again. */}
+      <ContextMenuContent onCloseAutoFocus={(event) => event.preventDefault()}>
         <Items actions={actions} parts={CONTEXT} />
       </ContextMenuContent>
     </ContextMenu>

@@ -294,3 +294,21 @@ test("version 1, and any restore of it, is marked as the blank board", () => {
 test("a restore of a version that isn't in the list isn't guessed at", () => {
   assert.deepEqual([...blankVersions([{ version: 3, restored_from: 2 }])], [])
 })
+
+test("groups show as a row with their shapes one level in, nested groups nest", () => {
+  const rows = outlineOf([
+    shape("loose", "rectangle", { y: 100 }),
+    shape("a", "rectangle", { y: 0, x: 0, groupIds: ["inner", "outer"] }),
+    shape("b", "ellipse", { y: 0, x: 50, groupIds: ["inner", "outer"] }),
+    shape("c", "text", { y: 20, text: "Caption", groupIds: ["outer"] }),
+  ])
+  assert.deepEqual(rows.map((r) => [r.id, r.depth]), [["group:outer", 0], ["group:inner", 1], ["a", 2], ["b", 2], ["c", 1], ["loose", 0]])
+  assert.equal(rows[0].kind, "Group")
+  assert.equal(rows[0].label, "3 items: Caption")
+  assert.equal(rows[0].groupId, "outer")
+})
+
+test("a group with one shape left is just that shape", () => {
+  const rows = outlineOf([shape("a", "rectangle", { groupIds: ["g"] }), shape("b", "rectangle", { groupIds: ["g"], isDeleted: true })])
+  assert.deepEqual(rows.map((r) => [r.id, r.depth]), [["a", 0]])
+})

@@ -11,6 +11,8 @@ export type OutlineElement = {
   name?: string | null
   containerId?: string | null
   frameId?: string | null
+  // Groups the shape is in, innermost first (Excalidraw's order).
+  groupIds?: readonly string[] | null
   boundElements?: readonly { id: string; type: string }[] | null
   startBinding?: { elementId: string } | null
   endBinding?: { elementId: string } | null
@@ -23,6 +25,10 @@ export type OutlineRow = {
   label: string // what it says, if anything
   inFrame: boolean
   byAgent: boolean
+  // How far in: 0 at the top, +1 inside a frame or a group.
+  depth: number
+  // Set on a group's own row ("group:<id>"); its members follow it, one level in.
+  groupId?: string
 }
 
 const KINDS: Record<string, string> = {
@@ -45,7 +51,7 @@ function short(text: string) {
 }
 
 // Top to bottom, then left to right, the order someone reads a page.
-function readingOrder(a: OutlineElement, b: OutlineElement) {
+function readingOrder(a: { id: string; x?: number; y?: number }, b: { id: string; x?: number; y?: number }) {
   return (a.y ?? 0) - (b.y ?? 0) || (a.x ?? 0) - (b.x ?? 0) || a.id.localeCompare(b.id)
 }
 
@@ -66,7 +72,7 @@ export function outlineOf(elements: readonly OutlineElement[]): OutlineRow[] {
     return short(textOf(el)) || (KINDS[el.type] ?? "shape").toLowerCase()
   }
 
-  const row = (el: OutlineElement, inFrame: boolean): OutlineRow => {
+  const row = (el: OutlineElement, inFrame: boolean, depth = inFrame ? 1 : 0): OutlineRow => {
     let label = short(textOf(el))
     if (el.type === "arrow" && !label) {
       const [from, to] = [el.startBinding && byId.get(el.startBinding.elementId), el.endBinding && byId.get(el.endBinding.elementId)]
@@ -75,7 +81,7 @@ export function outlineOf(elements: readonly OutlineElement[]): OutlineRow[] {
       else if (to) label = `to ${nameOf(to)}`
     }
     const author = (el.customData as { created_by?: { type?: string } } | undefined)?.created_by
-    return { id: el.id, kind: KINDS[el.type] ?? "Shape", label, inFrame, byAgent: author?.type === "agent" }
+    return { id: el.id, kind: KINDS[el.type] ?? "Shape", label, inFrame, byAgent: author?.type === "agent", depth }
   }
 
   // A label belongs to its shape, and a shape in a frame sits under that frame.
@@ -84,12 +90,44 @@ export function outlineOf(elements: readonly OutlineElement[]): OutlineRow[] {
   const inFrame = (el: OutlineElement) => Boolean(el.frameId && frames.has(el.frameId))
 
   const rows: OutlineRow[] = []
-  for (const el of shown.filter((candidate) => !inFrame(candidate)).sort(readingOrder)) {
-    rows.push(row(el, false))
-    if (el.type === "frame") {
-      for (const child of shown.filter((candidate) => candidate.frameId === el.id).sort(readingOrder)) rows.push(row(child, true))
+  // The group a shape is in at a nesting level (0 = outermost), if any.
+  const groupAt = (el: OutlineElement, level: number) => {
+    const ids = el.groupIds ?? []
+    return ids.length > level ? ids[ids.length - 1 - level] : null
+  }
+  type Item = { id: string; x: number; y: number; el?: OutlineElement; members?: OutlineElement[] }
+  // Lists `els` at one depth: loose shapes and groups in reading order; a group's members follow it
+  // one level in, and a frame's shapes follow the frame.
+  const emit = (els: OutlineElement[], depth: number, framed: boolean, level: number) => {
+    const groups = new Map<string, OutlineElement[]>()
+    const items: Item[] = []
+    for (const el of els) {
+      const gid = groupAt(el, level)
+      if (gid) groups.set(gid, [...(groups.get(gid) ?? []), el])
+      else items.push({ id: el.id, x: el.x ?? 0, y: el.y ?? 0, el })
+    }
+    for (const [gid, members] of groups) {
+      items.push({ id: gid, x: Math.min(...members.map((m) => m.x ?? 0)), y: Math.min(...members.map((m) => m.y ?? 0)), members })
+    }
+    for (const item of items.sort(readingOrder)) {
+      if (item.el) {
+        rows.push(row(item.el, framed, depth))
+        if (item.el.type === "frame") emit(shown.filter((candidate) => candidate.frameId === item.el!.id), depth + 1, true, 0)
+        continue
+      }
+      const members = item.members!
+      // A group with one shape left (the rest deleted) is just that shape.
+      if (members.length === 1) {
+        emit(members, depth, framed, level + 1)
+        continue
+      }
+      const said = members.map((member) => textOf(member)).filter(Boolean)
+      const label = short(`${members.length} items${said.length ? `: ${said.join(", ")}` : ""}`)
+      rows.push({ id: `group:${item.id}`, kind: "Group", label, inFrame: framed, byAgent: false, depth, groupId: item.id })
+      emit(members, depth + 1, framed, level + 1)
     }
   }
+  emit(shown.filter((candidate) => !inFrame(candidate)), 0, false, 0)
   return rows
 }
 

@@ -8,7 +8,9 @@ import { toast } from "sonner"
 import { ActorBadge } from "@/components/actor-badge"
 import { FilesSearch } from "@/components/files/files-search"
 import { Thumbnail } from "@/components/files/thumbnail"
-import { PenToolIcon, PlusIcon } from "@/components/icons"
+import { ExternalLinkIcon, FolderIcon, PenToolIcon, PencilIcon, PlusIcon, UserPlusIcon } from "@/components/icons"
+import { type Action, ActionsButton, RightClickActions } from "@/components/action-menu"
+import { ShareDialog } from "@/components/files/folder-access"
 import { TeamSwitcher } from "@/components/team-switcher"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -110,7 +112,15 @@ export function BoardsView() {
       {view.kind === "ready" && view.boards.length > 0 && (
         <ul className="grid auto-rows-fr gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {view.boards.map((board) => (
-            <BoardCard key={board.id} board={board} />
+            <BoardCard
+              key={board.id}
+              board={board}
+              onRenamed={(renamed) =>
+                setView((current) =>
+                  current.kind === "ready" ? { ...current, boards: current.boards.map((item) => (item.id === renamed.id ? { ...item, ...renamed } : item)) } : current
+                )
+              }
+            />
           ))}
         </ul>
       )}
@@ -120,10 +130,21 @@ export function BoardsView() {
   )
 }
 
-function BoardCard({ board }: { board: Board }) {
+function BoardCard({ board, onRenamed }: { board: Board; onRenamed: (board: Folder) => void }) {
+  const router = useRouter()
   const updated = board.updated_at ? timeAgo(new Date(board.updated_at)) : ""
   const folder = board.parent_id && board.parent_id !== ROOT ? `/files?folder=${encodeURIComponent(board.parent_id)}` : "/files"
+  const [renaming, setRenaming] = useState(false)
+  const [sharing, setSharing] = useState(false)
+  const canEdit = board.role === "editor" || board.role === "manager"
+  const actions: Action[] = [
+    { key: "open", label: "Open", icon: ExternalLinkIcon, onSelect: () => router.push(`/boards/${encodeURIComponent(board.id)}`) },
+    ...(canEdit ? [{ key: "rename", label: "Rename…", icon: PencilIcon, onSelect: () => setRenaming(true) }] : []),
+    ...(board.role === "manager" ? [{ key: "share", label: "Share…", icon: UserPlusIcon, onSelect: () => setSharing(true) }] : []),
+    { key: "folder", label: "Open its folder", icon: FolderIcon, separatorBefore: true, onSelect: () => router.push(folder) },
+  ]
   return (
+    <RightClickActions actions={actions}>
     <li className="group relative flex flex-col gap-3 rounded-xl border bg-card p-4 transition-shadow hover:-translate-y-0.5 hover:shadow-md motion-safe:transition-transform motion-safe:animate-in motion-safe:fade-in motion-safe:duration-200">
       <Thumbnail node={board} variant="card" />
       <div className="flex min-w-0 flex-col gap-1.5">
@@ -141,7 +162,57 @@ function BoardCard({ board }: { board: Board }) {
           In {board.path?.length ? board.path.join(" / ") : "Folders"}
         </Link>
       </div>
+      <div className="absolute top-2 right-2 z-10">
+        <ActionsButton label={`Actions for ${board.name}`} actions={actions} />
+      </div>
+      {renaming ? <RenameBoardDialog board={board} onClose={() => setRenaming(false)} onRenamed={onRenamed} /> : null}
+      {sharing ? <ShareDialog folder={board} onClose={() => setSharing(false)} onSaved={() => setSharing(false)} /> : null}
     </li>
+    </RightClickActions>
+  )
+}
+
+function RenameBoardDialog({ board, onClose, onRenamed }: { board: Folder; onClose: () => void; onRenamed: (board: Folder) => void }) {
+  const [name, setName] = useState(board.name)
+  const [busy, setBusy] = useState(false)
+  const trimmed = name.trim()
+  async function submit(event: React.FormEvent) {
+    event.preventDefault()
+    if (!trimmed || trimmed === board.name) return onClose()
+    setBusy(true)
+    try {
+      const updated = await foldersApi.rename(board, trimmed)
+      onRenamed(updated)
+      toast.success(`Renamed to ${updated.name}`)
+      onClose()
+    } catch (error) {
+      toast.error("Couldn't rename the board", { description: explain(error) })
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent>
+        <form onSubmit={submit} className="flex flex-col gap-4">
+          <DialogHeader>
+            <DialogTitle>Rename board</DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="rename-board">Name</Label>
+            <Input id="rename-board" value={name} onChange={(event) => setName(event.target.value)} maxLength={120} autoFocus />
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={!trimmed || busy}>
+              {busy ? "Renaming…" : "Rename"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   )
 }
 

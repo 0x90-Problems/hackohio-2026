@@ -12,8 +12,10 @@ import "@excalidraw/excalidraw/index.css"
 import { ActorBadge } from "@/components/actor-badge"
 import { useAuthUser } from "@/components/auth/auth-gate"
 import { OutlinePanel } from "@/components/whiteboard/outline-panel"
+import { InlineEdit } from "@/components/inline-edit"
+import { ShareDialog } from "@/components/files/folder-access"
 import { VersionsPanel } from "@/components/whiteboard/versions-panel"
-import { BotIcon, ChevronLeftIcon, DownloadIcon, HistoryIcon, ListTreeIcon, LockIcon, PenToolIcon, SaveIcon, Undo2Icon, WifiIcon, WifiOffIcon } from "@/components/icons"
+import { BotIcon, ChevronLeftIcon, DownloadIcon, HistoryIcon, ListTreeIcon, LockIcon, PenToolIcon, SaveIcon, Undo2Icon, UserPlusIcon, WifiIcon, WifiOffIcon } from "@/components/icons"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -270,14 +272,34 @@ export function BoardView({ boardId, workspace = null }: { boardId: string; work
   const onApi = useCallback((editor: ExcalidrawImperativeAPI) => {
     api.current = editor
     setEditorReady(true)
+    // The outline starts open once the editor is up (it fills as the board loads), unless this
+    // person closed it last time or the screen is phone-sized.
+    if (panelRef.current === null && outlineWanted()) {
+      panelRef.current = "outline"
+      setPanel("outline")
+    }
   }, [])
+
+  const [sharing, setSharing] = useState(false)
+  async function rename(name: string) {
+    if (!info) return
+    try {
+      const updated = await foldersApi.rename(info.board, name)
+      setInfo((current) => (current ? { ...current, board: { ...current.board, ...updated } } : current))
+      if (boardRef.current) boardRef.current = { ...boardRef.current, name: updated.name }
+      toast.success(`Renamed to ${updated.name}`)
+    } catch (error) {
+      toast.error("Couldn't rename the board", { description: error instanceof FoldersError ? error.message : undefined })
+    }
+  }
 
   // The outline follows the board, but not on every pointer move.
   const refreshOutline = useCallback(() => {
     const editor = api.current
     if (!editor || panelRef.current !== "outline") return
     setOutlineRows(outlineOf(editor.getSceneElementsIncludingDeleted() as unknown as readonly OutlineElement[]))
-    setOutlineSelected(new Set(Object.keys(editor.getAppState().selectedElementIds)))
+    const appState = editor.getAppState()
+    setOutlineSelected(new Set([...Object.keys(appState.selectedElementIds), ...Object.keys(appState.selectedGroupIds ?? {}).map((group) => `group:${group}`)]))
   }, [])
 
   const onChange = useCallback(
@@ -363,9 +385,11 @@ export function BoardView({ boardId, workspace = null }: { boardId: string; work
     panelRef.current = opening ? next : null
     setPanel(opening ? next : null)
     if (opening && next === "outline") refreshOutline()
+    if (next === "outline") rememberOutline(opening)
   }
 
   function closePanel() {
+    if (panelRef.current === "outline") rememberOutline(false)
     panelRef.current = null
     setPanel(null)
     panelToggle.current?.focus()
@@ -488,10 +512,23 @@ export function BoardView({ boardId, workspace = null }: { boardId: string; work
   const showShape = useCallback((id: string) => {
     const editor = api.current
     if (!editor) return
+    const animate = !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    if (id.startsWith("group:")) {
+      const groupId = id.slice("group:".length)
+      const members = editor.getSceneElements().filter((el) => (el.groupIds ?? []).includes(groupId))
+      if (members.length === 0) return
+      editor.updateScene({
+        appState: { selectedElementIds: Object.fromEntries(members.map((el) => [el.id, true])), selectedGroupIds: { [groupId]: true } } as never,
+        captureUpdate: lib.current?.CaptureUpdateAction.NEVER,
+      })
+      editor.scrollToContent(members, { fitToViewport: false, animate })
+      refreshOutline()
+      return
+    }
     const element = editor.getSceneElements().find((el) => el.id === id)
     if (!element) return
     editor.updateScene({ appState: { selectedElementIds: { [id]: true } } as never, captureUpdate: lib.current?.CaptureUpdateAction.NEVER })
-    editor.scrollToContent(element, { fitToViewport: false, animate: !window.matchMedia("(prefers-reduced-motion: reduce)").matches })
+    editor.scrollToContent(element, { fitToViewport: false, animate })
     refreshOutline()
   }, [refreshOutline])
 
@@ -546,7 +583,13 @@ export function BoardView({ boardId, workspace = null }: { boardId: string; work
           </Link>
         </Button>
         <PenToolIcon className="size-4 text-muted-foreground" aria-hidden="true" />
-        <h1 className="truncate text-sm font-semibold">{info?.board.name ?? <Skeleton className="h-4 w-32" />}</h1>
+        <h1 className="min-w-0 truncate text-sm font-semibold">
+          {info ? (
+            <InlineEdit value={info.board.name} label="board name" maxLength={120} canEdit={info.role !== "viewer"} onSave={(name) => void rename(name)} />
+          ) : (
+            <Skeleton className="h-4 w-32" />
+          )}
+        </h1>
         <div className="ml-auto flex min-w-0 items-center gap-2 overflow-x-auto [scrollbar-width:none]" aria-live="polite">
           {activity ? (
             <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground motion-safe:animate-in motion-safe:fade-in motion-safe:duration-200">
@@ -583,6 +626,12 @@ export function BoardView({ boardId, workspace = null }: { boardId: string; work
             <Button variant="outline" size="sm" disabled={saving} onClick={() => void saveVersion()} aria-label="Save a version">
               <SaveIcon data-icon="inline-start" aria-hidden="true" />
               <span className="hidden sm:inline">{saving ? "Saving…" : "Save"}</span>
+            </Button>
+          ) : null}
+          {info?.role === "manager" ? (
+            <Button variant="ghost" size="sm" aria-label="Share" onClick={() => setSharing(true)}>
+              <UserPlusIcon data-icon="inline-start" aria-hidden="true" />
+              <span className="hidden md:inline">Share</span>
             </Button>
           ) : null}
           {info ? (
@@ -680,6 +729,7 @@ export function BoardView({ boardId, workspace = null }: { boardId: string; work
         ) : panel === "outline" ? (
           <OutlinePanel rows={outlineRows} selected={outlineSelected} onShow={showShape} onFocusCanvas={focusCanvas} onClose={closePanel} />
         ) : null}
+        {sharing && info ? <ShareDialog folder={info.board} onClose={() => setSharing(false)} onSaved={() => setSharing(false)} /> : null}
       </div>
       <Dialog open={confirmRestore !== null} onOpenChange={(open) => !open && setConfirmRestore(null)}>
         <DialogContent>
@@ -724,4 +774,24 @@ export function BoardView({ boardId, workspace = null }: { boardId: string; work
       </Dialog>
     </div>
   )
+}
+
+const OUTLINE_KEY = "nutshell.whiteboard.outline"
+
+/** Whether the outline was left open, for the next board this person opens. */
+function rememberOutline(open: boolean) {
+  try {
+    localStorage.setItem(OUTLINE_KEY, open ? "open" : "closed")
+  } catch {
+    // storage blocked: it opens next time
+  }
+}
+
+function outlineWanted(): boolean {
+  try {
+    if (localStorage.getItem(OUTLINE_KEY) === "closed") return false
+  } catch {
+    // storage blocked: open it
+  }
+  return window.matchMedia("(min-width: 768px)").matches
 }
