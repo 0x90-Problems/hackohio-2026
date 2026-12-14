@@ -190,8 +190,8 @@ export function BoardView({ projectKey }: { projectKey: string }) {
               </BreadcrumbList>
             </Breadcrumb>
             {/* Switching projects and the project's settings live in the left navigation. */}
-            <h1 className="flex items-center gap-2 text-3xl font-semibold tracking-tight">
-              {project.name}
+            <h1 className="flex min-w-0 items-center gap-2 text-3xl font-semibold tracking-tight">
+              <InlineEdit value={project.name} label="project name" maxLength={80} wrap onSave={(name) => void store.renameProject(projectKey, name)} />
               {project.archived ? (
                 <span className="text-base font-normal text-muted-foreground">Archived</span>
               ) : null}
