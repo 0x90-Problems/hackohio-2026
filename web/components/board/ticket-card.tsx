@@ -89,10 +89,11 @@ export function TicketCard({
         </div>
         <p className="text-sm leading-snug font-semibold">{ticket.title}</p>
         {!!ticket.tags?.length && (
-          <div className="flex flex-wrap gap-1">
+          <div className="flex min-w-0 flex-wrap gap-1">
             {ticket.tags.map((tag) => (
-              <Badge key={tag} variant="secondary" className="font-normal">
-                {tag}
+              // A long tag is cut off with "…" so it stays inside the card; hover shows it all.
+              <Badge key={tag} variant="secondary" className="max-w-full font-normal" title={tag}>
+                <span className="min-w-0 truncate">{tag}</span>
               </Badge>
             ))}
           </div>

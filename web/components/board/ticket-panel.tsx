@@ -318,11 +318,11 @@ function TicketDetail({
 
   return (
     // Sized by the panel, not the window: the commits column only appears when the panel is wide.
-    <div className={cn("grid min-w-0", ticket.linked_commits?.length && "@3xl:grid-cols-[minmax(0,1fr)_20rem]")}>
+    <div className={cn("grid min-w-0 grid-cols-[minmax(0,1fr)]", ticket.linked_commits?.length && "@3xl:grid-cols-[minmax(0,1fr)_20rem]")}>
       <header className="flex flex-col gap-2 border-b p-6 pr-14 @3xl:col-span-2">
         <p className="font-mono text-xs text-muted-foreground">{ticket.key}</p>
         <h2 id={`ticket-title-${ticket.key}`} className="text-2xl font-semibold tracking-tight">
-          <InlineEdit value={ticket.title} label="title" maxLength={200} onSave={(title) => onTitleChange(ticket.key, title)} />
+          <InlineEdit value={ticket.title} label="title" maxLength={200} wrap onSave={(title) => onTitleChange(ticket.key, title)} />
         </h2>
         <div className="flex flex-wrap items-center gap-2">
           <select
@@ -356,7 +356,7 @@ function TicketDetail({
         />
 
         {/* Who's involved */}
-        <dl className="grid grid-cols-[6.5rem_1fr] items-center gap-x-4 gap-y-3 p-6 text-sm sm:grid-cols-[8rem_1fr]">
+        <dl className="grid grid-cols-[6.5rem_minmax(0,1fr)] items-center gap-x-4 gap-y-3 p-6 text-sm sm:grid-cols-[8rem_minmax(0,1fr)]">
           <dt className="text-muted-foreground">Created by</dt>
           <dd>
             {agentName ? (

@@ -61,9 +61,11 @@ export function TagInput({
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.6 }}
             transition={{ type: "spring", stiffness: 500, damping: 30 }}
+            className="max-w-full min-w-0"
           >
-            <Badge variant="secondary" className="pr-1 font-normal">
-              {tag}
+            {/* A long tag is cut off with "…" in a narrow panel; the full name shows on hover. */}
+            <Badge variant="secondary" className="max-w-full pr-1 font-normal" title={tag}>
+              <span className="min-w-0 truncate">{tag}</span>
               <button
                 type="button"
                 className="rounded-full p-0.5 hover:bg-foreground/10"
