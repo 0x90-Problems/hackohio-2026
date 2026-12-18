@@ -10,6 +10,7 @@ import { Markdown } from "@tiptap/markdown"
 import Collaboration from "@tiptap/extension-collaboration"
 import CollaborationCaret from "@tiptap/extension-collaboration-caret"
 import { TaskItem, TaskList } from "@tiptap/extension-list"
+import { TableKit } from "@tiptap/extension-table"
 import type { Node as PMNode } from "@tiptap/pm/model"
 
 import { useAuthUser } from "@/components/auth/auth-gate"
@@ -17,9 +18,29 @@ import { PageBreak, PageLink, type PaperLayout, PaperPages, setPaperLayout } fro
 import { MermaidBlock } from "@/components/docs/mermaid-block"
 import { EditorToolbar } from "@/components/docs/editor-toolbar"
 import { Backlinks, PagePicker } from "@/components/docs/page-picker"
-import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, FileTextIcon, LockIcon, PlusIcon, PrinterIcon, WifiIcon, WifiOffIcon } from "@/components/icons"
+import {
+  ArchiveIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  CopyIcon,
+  DownloadIcon,
+  FileTextIcon,
+  FolderIcon,
+  LockIcon,
+  PencilIcon,
+  PlusIcon,
+  PrinterIcon,
+  UserPlusIcon,
+  WifiIcon,
+  WifiOffIcon,
+} from "@/components/icons"
+import { type Action, ActionsButton } from "@/components/action-menu"
+import { ShareDialog } from "@/components/files/folder-access"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -69,6 +90,8 @@ function documentExtensions() {
     PageBreak,
     PaperPages,
     MermaidBlock,
+    // Grid tables, saved as markdown tables. Markdown keeps no column widths, so no dragging them.
+    TableKit.configure({ table: { resizable: false } }),
     Markdown,
   ]
 }
@@ -81,10 +104,17 @@ function clickPageLink(node: PMNode, nodePos: number, event: MouseEvent, follow:
 }
 
 // The link is a real <a> so it can be opened in a new tab; a plain click stays in the app.
+// Web links open in a new tab while reading; while editing, a click only places the cursor.
 const linkClickStaysInApp = {
-  click: (_view: unknown, event: MouseEvent) => {
-    const link = (event.target as HTMLElement).closest?.("a[data-page-link]")
+  click: (view: { editable: boolean }, event: MouseEvent) => {
+    const target = event.target as HTMLElement
+    const link = target.closest?.("a[data-page-link]")
     if (link && !event.ctrlKey && !event.metaKey) event.preventDefault()
+    const web = target.closest?.("a[href^='https://']")
+    if (web && !link && !view.editable) {
+      event.preventDefault()
+      window.open((web as HTMLAnchorElement).href, "_blank", "noopener,noreferrer")
+    }
     return false
   },
 }
@@ -292,7 +322,15 @@ function Editor({ loaded, onRenamed }: { loaded: Loaded; onRenamed: () => void }
   const me = useAuthUser()
   const [status, setStatus] = useState<LiveStatus>("connecting")
   const [readOnly, setReadOnly] = useState(!loaded.canEdit)
+  // Pages open for reading; Edit switches the editor on. A new, empty page opens ready to write.
+  const [mode, setMode] = useState<"view" | "edit">(() => (loaded.canEdit && !loaded.body.trim() ? "edit" : "view"))
+  const editing = mode === "edit" && !readOnly
   const [note, setNote] = useState(loaded.note)
+  // Your role on this page (a save returns the page without it).
+  const role = loaded.note.role
+  const [renameAsked, setRenameAsked] = useState(0)
+  const [sharing, setSharing] = useState(false)
+  const [trashing, setTrashing] = useState(false)
   const [saving, setSaving] = useState(false)
   // A version saved outside the editor that overlaps edits made here: someone has to choose.
   const [overlap, setOverlap] = useState<{ version: number; body: string } | null>(null)
@@ -342,7 +380,7 @@ function Editor({ loaded, onRenamed }: { loaded: Loaded; onRenamed: () => void }
   const editor = useEditor(
     {
       immediatelyRender: false,
-      editable: loaded.canEdit,
+      editable: false,
       extensions: [
         ...documentExtensions(),
         Collaboration.configure({ document: provider.doc }),
@@ -401,8 +439,8 @@ function Editor({ loaded, onRenamed }: { loaded: Loaded; onRenamed: () => void }
   }, [editor, status, loaded.body])
 
   useEffect(() => {
-    editor?.setEditable(!readOnly)
-  }, [editor, readOnly])
+    editor?.setEditable(editing)
+  }, [editor, editing])
 
   // Go to a linked page; a link with no page yet makes one here (or finds it by name) first.
   useEffect(() => {
@@ -560,6 +598,70 @@ function Editor({ loaded, onRenamed }: { loaded: Loaded; onRenamed: () => void }
     }
   }, [status, readOnly, provider, loaded.note.id])
 
+  // Done: back to reading, with a version for what changed.
+  function finishEditing() {
+    setMode("view")
+    if (dirty.current) void save()
+  }
+
+  const parentHref = note.parent_id?.startsWith("nte_")
+    ? docHref(note.parent_id)
+    : note.parent_id && note.parent_id !== "root"
+      ? folderHref(note.parent_id, foldersWorkspace())
+      : "/files"
+
+  async function trash() {
+    try {
+      try {
+        await foldersApi.trash(note)
+      } catch (error) {
+        // Changed since this page loaded (a new version, a rename): trash the latest copy.
+        if (!(error instanceof FoldersError && error.code === "rev_conflict")) throw error
+        await foldersApi.trash(await foldersApi.node(note.id))
+      }
+      toast.success(`Moved ${note.name} to the trash`)
+      router.push(parentHref)
+    } catch (error) {
+      toast.error(explain(error))
+    }
+  }
+
+  function download() {
+    const text = editor?.getMarkdown() ?? loaded.body
+    const url = URL.createObjectURL(new Blob([text], { type: "text/markdown;charset=utf-8" }))
+    const a = Object.assign(document.createElement("a"), { href: url, download: `${note.name.replace(/[\\/:*?"<>|]+/g, "-")}.md` })
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  // The page's own ⋯ menu.
+  const actions: Action[] = [
+    ...(!readOnly
+      ? [
+          editing
+            ? { key: "done", label: "Done editing", icon: CheckIcon, onSelect: finishEditing }
+            : { key: "edit", label: "Edit", icon: PencilIcon, onSelect: () => setMode("edit") },
+          { key: "rename", label: "Rename…", icon: PencilIcon, onSelect: () => setRenameAsked((n) => n + 1) },
+        ]
+      : []),
+    ...(role === "manager" ? [{ key: "share", label: "Share…", icon: UserPlusIcon, onSelect: () => setSharing(true) }] : []),
+    {
+      key: "link",
+      label: "Copy link",
+      icon: CopyIcon,
+      separatorBefore: !readOnly || role === "manager",
+      onSelect: () =>
+        void navigator.clipboard.writeText(new URL(docHref(note.id), window.location.origin).href).then(
+          () => toast.success("Link copied"),
+          () => toast.error("Couldn't copy the link")
+        ),
+    },
+    { key: "download", label: "Download as Markdown", icon: DownloadIcon, onSelect: download },
+    { key: "print", label: "Print / PDF", icon: PrinterIcon, onSelect: () => window.print() },
+    { key: "folder", label: "Open where it lives", icon: FolderIcon, onSelect: () => router.push(parentHref) },
+    ...(!readOnly ? [{ key: "trash", label: "Move to trash", icon: ArchiveIcon, destructive: true, separatorBefore: true, onSelect: () => setTrashing(true) }] : []),
+  ]
+
   function settleOverlap(useTheirs: boolean) {
     if (!overlap || !editor) return
     if (useTheirs) editor.commands.setContent(overlap.body, { contentType: "markdown" })
@@ -604,7 +706,7 @@ function Editor({ loaded, onRenamed }: { loaded: Loaded; onRenamed: () => void }
         ))}
       </nav>
       <header className="flex flex-wrap items-center gap-3">
-        <PageTitle note={note} canRename={!readOnly} onRenamed={(next) => {
+        <PageTitle note={note} canRename={editing} renameAsked={renameAsked} onRenamed={(next) => {
           setNote((current) => ({ ...current, name: next.name, rev: next.rev }))
           onRenamed()
         }} />
@@ -612,6 +714,10 @@ function Editor({ loaded, onRenamed }: { loaded: Loaded; onRenamed: () => void }
           {readOnly ? (
             <Badge variant="outline">
               <LockIcon aria-hidden="true" /> View only
+            </Badge>
+          ) : editing ? (
+            <Badge variant="outline">
+              <PencilIcon aria-hidden="true" /> Editing
             </Badge>
           ) : null}
           {status === "live" ? (
@@ -627,11 +733,25 @@ function Editor({ loaded, onRenamed }: { loaded: Loaded; onRenamed: () => void }
           ) : (
             <Badge variant="outline">Connecting…</Badge>
           )}
-          {!readOnly ? (
+          {editing ? (
             <Button size="sm" variant="outline" disabled={saving} onClick={() => void save()}>
               Save version
             </Button>
           ) : null}
+          {!readOnly ? (
+            editing ? (
+              <Button size="sm" variant="outline" onClick={finishEditing}>
+                <CheckIcon data-icon="inline-start" aria-hidden="true" />
+                Done
+              </Button>
+            ) : (
+              <Button size="sm" variant="outline" onClick={() => setMode("edit")}>
+                <PencilIcon data-icon="inline-start" aria-hidden="true" />
+                Edit
+              </Button>
+            )
+          ) : null}
+          <ActionsButton label={`Actions for ${note.name}`} actions={actions} />
         </div>
       </header>
       {overlap ? (
@@ -650,8 +770,8 @@ function Editor({ loaded, onRenamed }: { loaded: Loaded; onRenamed: () => void }
       <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
         <p className="text-xs text-muted-foreground">
           Version {note.current_version}
-          {live && !readOnly ? " · saves a version automatically every few minutes" : ""}
-          {" · "}hover a button to see its shortcut
+          {live && editing ? " · saves a version automatically every few minutes" : ""}
+          {editing ? " · hover a button to see its shortcut" : ""}
         </p>
         <div className="flex items-center gap-2">
           <ToggleGroup type="single" variant="outline" size="sm" value={view} onValueChange={(value) => value && chooseView(value as "flow" | "pages")} aria-label="Page layout">
@@ -678,7 +798,7 @@ function Editor({ loaded, onRenamed }: { loaded: Loaded; onRenamed: () => void }
           </Button>
         </div>
       </div>
-      {editor && !readOnly ? <EditorToolbar editor={editor} /> : null}
+      {editor && editing ? <EditorToolbar editor={editor} /> : null}
       {savedCopy ? <p className="text-xs text-muted-foreground print:hidden">Showing the last saved version. Changes appear here live once someone who can edit opens this page.</p> : null}
       {view === "pages" ? (
         // Gray desk, white sheets: the sheets are painted behind one continuous editor.
@@ -701,16 +821,45 @@ function Editor({ loaded, onRenamed }: { loaded: Loaded; onRenamed: () => void }
       ) : (
         <div className="nutshell-print-root rounded-lg border bg-background px-6 py-5">{content}</div>
       )}
-      {editor && !readOnly ? <PagePicker editor={editor} currentId={note.id} keysRef={pickerKeys} /> : null}
+      {editor && editing ? <PagePicker editor={editor} currentId={note.id} keysRef={pickerKeys} /> : null}
       <Backlinks documentId={note.id} />
+      {sharing ? <ShareDialog folder={{ ...note, role }} onClose={() => setSharing(false)} onSaved={() => setSharing(false)} /> : null}
+      <Dialog open={trashing} onOpenChange={setTrashing}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Move “{note.name}” to the trash?</DialogTitle>
+            <DialogDescription>Pages inside it go with it. You can restore it from the trash in Folders at any time.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setTrashing(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                setTrashing(false)
+                void trash()
+              }}
+            >
+              Move to trash
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
 
 // The page's name. Anyone who can edit renames it in place: Enter or leaving the box saves, Escape doesn't.
-function PageTitle({ note, canRename, onRenamed }: { note: Folder; canRename: boolean; onRenamed: (next: Folder) => void }) {
+// renameAsked: bumped by the page's Rename action, which opens the box in either mode.
+function PageTitle({ note, canRename, renameAsked, onRenamed }: { note: Folder; canRename: boolean; renameAsked: number; onRenamed: (next: Folder) => void }) {
   const [draft, setDraft] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [asked, setAsked] = useState(renameAsked)
+  if (asked !== renameAsked) {
+    setAsked(renameAsked)
+    setDraft(note.name)
+  }
 
   async function commit() {
     if (draft === null || busy) return
