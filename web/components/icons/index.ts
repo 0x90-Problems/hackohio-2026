@@ -86,6 +86,7 @@ export {
   LayoutTemplate as LayoutTemplateIcon,
   X as XIcon,
   XCircle as XCircleIcon,
+  Bell as BellIcon,
   Eye as EyeIcon,
   Ticket as TicketIcon,
   Hash as HashIcon,
