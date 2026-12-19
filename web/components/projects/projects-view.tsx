@@ -114,9 +114,6 @@ export function ProjectsView() {
             {team}
           </p>
           <h1 className="text-3xl font-semibold tracking-tight">Projects</h1>
-          <p className="text-sm text-muted-foreground">
-            Each project has its own board, columns, tags and tickets.
-          </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {!multiOrg && teams.length > 1 && (
