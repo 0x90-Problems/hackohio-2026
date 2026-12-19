@@ -455,9 +455,8 @@ export function FilesView() {
             <FolderIcon className="size-6" aria-hidden="true" />
             Folders
           </h1>
-          <p className="text-muted-foreground">
-            {ws && workspace ? `Shared with you from the ${teamName} team.` : workspace ? `Shared files for the ${teamName} team.` : "Your team's shared folders."}
-          </p>
+          {/* Only when you're in another team's folders: say whose they are. */}
+          {ws && workspace ? <p className="text-muted-foreground">Shared with you from the {teamName} team.</p> : null}
         </div>
         {showPage && (
           <div className="flex flex-wrap gap-2">

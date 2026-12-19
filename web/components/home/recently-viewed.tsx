@@ -3,14 +3,15 @@
 import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
 
-import { FileTextIcon, FolderIcon, FolderKanbanIcon, HashIcon, PenToolIcon, TicketIcon } from "@/components/icons"
+import { ChevronLeftIcon, ChevronRightIcon, FileTextIcon, FolderIcon, FolderKanbanIcon, HashIcon, PenToolIcon, TicketIcon } from "@/components/icons"
 import { timeAgo } from "@/lib/format"
-import { readRecent, type RecentItem, type RecentKind } from "@/lib/recent"
+import { readRecent, RECENT_HOURS, type RecentItem, type RecentKind } from "@/lib/recent"
 
-const SHOWN = 8
 // A card's width (w-52) and the gap between cards (gap-3), in pixels, to work out how many fit.
 const CARD = 208
 const GAP = 12
+// Room kept for the two arrows (size-9 each) and their gaps, so the cards never push them off.
+const ARROWS = 2 * (36 + 8)
 
 const KINDS: Record<RecentKind, { label: string; icon: typeof FileTextIcon }> = {
   project: { label: "Project", icon: FolderKanbanIcon },
@@ -21,34 +22,43 @@ const KINDS: Record<RecentKind, { label: string; icon: typeof FileTextIcon }> = 
   channel: { label: "Chat", icon: HashIcon },
 }
 
-// Cards for what you opened lately, inside the welcome band. Solid, so the stripes behind don't
-// show through the text. Read after mount: the list lives in this browser, so the server can't
-// render it. Nothing shows until there's something to show.
+// Cards for what you opened in the last few hours, inside the welcome band: as many as fit across,
+// and arrows page through the rest. Solid, so the stripes behind don't show through the text. Read
+// after mount: the list lives in this browser, so the server can't render it. Nothing shows until
+// there's something to show.
 export function RecentlyViewed() {
   const [items, setItems] = useState<RecentItem[]>([])
   // How many fit across the row right now; it's measured, and measured again when the window resizes.
-  const [fits, setFits] = useState(SHOWN)
+  const [fits, setFits] = useState(1)
+  // Which screenful of the history is showing.
+  const [page, setPage] = useState(0)
   const measure = useCallback((row: HTMLDivElement | null) => {
     if (!row) return
-    const update = () => setFits(Math.max(1, Math.floor((row.clientWidth + GAP) / (CARD + GAP))))
+    const update = () => setFits(Math.max(1, Math.floor((row.clientWidth - ARROWS + GAP) / (CARD + GAP))))
     update()
     const observer = new ResizeObserver(update)
     observer.observe(row)
     return () => observer.disconnect()
   }, [])
   useEffect(() => {
+    const since = Date.now() - RECENT_HOURS * 3_600_000
     // eslint-disable-next-line react-hooks/set-state-in-effect -- browser storage only exists after mount
-    setItems(readRecent().slice(0, SHOWN))
+    setItems(readRecent().filter((item) => Date.parse(item.viewed_at) >= since))
   }, [])
   if (items.length === 0) return null
 
   const now = new Date()
+  const pages = Math.ceil(items.length / fits)
+  const shown = Math.min(page, pages - 1)
+  const first = shown * fits
   return (
-    <div ref={measure} className="w-full max-w-5xl pt-6 text-left duration-300 animate-in fade-in">
+    <div ref={measure} className="w-full max-w-screen-xl pt-6 text-left duration-300 animate-in fade-in">
       <h2 className="mb-3 text-center text-xs font-medium tracking-wide text-white/75 uppercase">Recently viewed</h2>
-      {/* One row, centered under the buttons, with only as many cards as fit across: no scrolling. */}
-      <ul className="mx-auto flex w-max max-w-full gap-3 pt-1 pb-2">
-        {items.slice(0, fits).map((item) => {
+      {/* One centered row with only as many cards as fit across (no scrolling), the arrows right beside it. */}
+      <div className="mx-auto flex w-max max-w-full items-center gap-2">
+        {pages > 1 ? <PageArrow direction="back" disabled={shown === 0} onClick={() => setPage(shown - 1)} /> : null}
+      <ul className="flex gap-3 pt-1 pb-2">
+        {items.slice(first, first + fits).map((item) => {
           const kind = KINDS[item.kind] ?? KINDS.document
           const Icon = kind.icon
           return (
@@ -71,6 +81,28 @@ export function RecentlyViewed() {
           )
         })}
       </ul>
+        {pages > 1 ? <PageArrow direction="forward" disabled={shown === pages - 1} onClick={() => setPage(shown + 1)} /> : null}
+      </div>
+      {pages > 1 ? (
+        <p className="mt-1 text-center text-xs text-white/60 tabular-nums">
+          {first + 1}–{Math.min(items.length, first + fits)} of {items.length} · last {RECENT_HOURS} hours
+        </p>
+      ) : null}
     </div>
+  )
+}
+
+function PageArrow({ direction, disabled, onClick }: { direction: "back" | "forward"; disabled: boolean; onClick: () => void }) {
+  const Icon = direction === "back" ? ChevronLeftIcon : ChevronRightIcon
+  return (
+    <button
+      type="button"
+      aria-label={direction === "back" ? "Newer" : "Older"}
+      disabled={disabled}
+      onClick={onClick}
+      className="flex size-9 shrink-0 items-center justify-center rounded-full border border-white/20 bg-white/10 text-white transition-colors hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-white/60 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-30"
+    >
+      <Icon className="size-4" aria-hidden="true" />
+    </button>
   )
 }

@@ -66,7 +66,6 @@ export function BoardsView() {
             <PenToolIcon className="size-6" aria-hidden="true" />
             Whiteboards
           </h1>
-          <p className="text-muted-foreground">Draw live with people and agents.</p>
         </div>
         {view.kind === "ready" && (
           <div className="flex flex-wrap gap-2">

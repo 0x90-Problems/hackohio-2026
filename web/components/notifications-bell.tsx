@@ -96,7 +96,6 @@ export function NotificationsBell() {
       <PopoverContent align="end" className="flex max-h-[min(70svh,32rem)] w-[min(24rem,calc(100vw-2rem))] flex-col gap-0 p-0">
         <div className="border-b px-4 py-3">
           <h2 className="text-sm font-semibold">Notifications</h2>
-          <p className="text-xs text-muted-foreground">The last two weeks, newest first</p>
         </div>
         {items.length === 0 ? (
           <p className="px-4 py-8 text-center text-sm text-muted-foreground">Nothing yet. Approvals, comments on your tickets and @mentions show up here.</p>

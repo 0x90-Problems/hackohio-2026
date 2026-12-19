@@ -21,7 +21,9 @@ export type RecentItem = {
   viewed_at: string
 }
 
-const MAX = 12
+// Enough for a working day; the home page shows the last RECENT_HOURS of it.
+const MAX = 30
+export const RECENT_HOURS = 8
 const PREFIX = "nutshell.recent."
 
 function storageKey() {
