@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import Link from "next/link"
 
 import { TICKET_STATUS } from "@/shared/names"
@@ -10,6 +11,7 @@ import { useProjects } from "@/components/projects/projects-store"
 import { ActorBadge } from "@/components/actor-badge"
 import { ticketHref } from "@/components/board/ticket-panel"
 import { FeedList, type FeedItem } from "@/components/feed-list"
+import { ReviewQueue } from "@/components/home/review-queue"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -53,16 +55,23 @@ export function PendingActions() {
     ...approvals.map((ticket) => ({ id: ticket.key, ticket, approval: true, isNew: store.newTicketKeys.has(ticket.key) })),
     ...reviews.map((ticket) => ({ id: ticket.key, ticket, approval: false, isNew: store.newTicketKeys.has(ticket.key) })),
   ]
+  // "See all": go through them one by one without leaving the page.
+  const [queueOpen, setQueueOpen] = useState(false)
 
   return (
     <Card>
       <CardHeader>
         <CardTitle>Pending actions</CardTitle>
         <CardDescription>Waiting on you</CardDescription>
-        <CardAction>
+        <CardAction className="flex items-center gap-2">
           <span className="text-xs text-muted-foreground tabular-nums">
             {rows.length}
           </span>
+          {rows.length > 0 && (
+            <Button variant="outline" size="sm" onClick={() => setQueueOpen(true)}>
+              See all
+            </Button>
+          )}
         </CardAction>
       </CardHeader>
       <CardContent>
@@ -77,6 +86,7 @@ export function PendingActions() {
           }
         />
       </CardContent>
+      <ReviewQueue items={rows} open={queueOpen} onOpenChange={setQueueOpen} />
     </Card>
   )
 }
