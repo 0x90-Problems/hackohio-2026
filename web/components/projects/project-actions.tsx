@@ -1,7 +1,9 @@
 "use client"
 
 import { useState, type ReactNode } from "react"
-import { ArchiveIcon, ArchiveRestoreIcon, ArrowRightIcon, MoreHorizontalIcon, ShieldCheckIcon, Trash2Icon } from "@/components/icons"
+import { ArchiveIcon, ArchiveRestoreIcon, ArrowRightIcon, MoreHorizontalIcon, ShieldCheckIcon, Trash2Icon, UserPlusIcon } from "@/components/icons"
+import { ProjectShareDialog } from "@/components/projects/project-share-dialog"
+import { multiOrgOn } from "@/lib/org-choice"
 
 import { APPROVAL_MODE_LABELS, APPROVAL_MODES, type ApprovalMode } from "@/shared/names"
 import type { Project } from "@/lib/types"
@@ -25,7 +27,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 
 export type ProjectSetting = {
-  id: "archive" | "approval" | "move" | "delete"
+  id: "share" | "archive" | "approval" | "move" | "delete"
   label: string
   icon: typeof ArchiveIcon
   onSelect: () => void
@@ -42,18 +44,25 @@ export function useProjectSettings(project: Project, onGone?: () => void): { ite
   const [confirming, setConfirming] = useState(false)
   const [moving, setMoving] = useState(false)
   const [approving, setApproving] = useState(false)
+  const [sharing, setSharing] = useState(false)
+  // Without organizations every project is its team's, and the board doesn't send a role.
+  const role = project.my_role ?? "manager"
 
-  const items: ProjectSetting[] = [
+  const all: ProjectSetting[] = [
+    ...(multiOrgOn() && role === "manager" ? [{ id: "share" as const, label: "Share…", icon: UserPlusIcon, onSelect: () => setSharing(true) }] : []),
     { id: "archive", label: project.archived ? "Restore" : "Archive", icon: project.archived ? ArchiveRestoreIcon : ArchiveIcon, onSelect: () => archiveProject(project.key, !project.archived) },
     { id: "approval", label: "Approval to close", icon: ShieldCheckIcon, onSelect: () => setApproving(true) },
     ...(move ? [{ id: "move" as const, label: "Change team", icon: ArrowRightIcon, onSelect: () => setMoving(true) }] : []),
     { id: "delete", label: "Delete", icon: Trash2Icon, onSelect: () => setConfirming(true), destructive: true },
   ]
+  // Viewers change nothing; the approval rule is for managers.
+  const items = role === "viewer" ? [] : all.filter((item) => item.id !== "approval" || role === "manager")
 
   const dialogs = (
     <>
       {move && <MoveProjectDialog project={project} move={move} open={moving} onOpenChange={setMoving} onLostAccess={onGone} />}
       <ApprovalDialog project={project} open={approving} onOpenChange={setApproving} />
+      {sharing ? <ProjectShareDialog project={project} onClose={() => setSharing(false)} /> : null}
       <Dialog open={confirming} onOpenChange={setConfirming}>
         <DialogContent>
           <DialogHeader>

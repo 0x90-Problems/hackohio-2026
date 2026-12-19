@@ -9,7 +9,7 @@ import { mergeBoardRecords, ticketFromApi } from "@/lib/board-merge"
 import { fieldDefsOf } from "@/lib/table-fields"
 import { rememberPictures } from "@/lib/pictures"
 import type { ApprovalMode } from "@/shared/names"
-import type { Agent, Category, Comment, Event, Project, Ticket } from "@/lib/types"
+import type { Agent, Category, Comment, Event, Project, ProjectRole, Ticket } from "@/lib/types"
 
 export type BoardRecords = {
   projects: Project[]
@@ -204,6 +204,27 @@ export async function saveProjectName(key: string, name: string) {
     throw new Error(body?.error?.message ?? "Could not rename the project")
   }
 }
+
+// Who a project is shared with (NSB-135). principal is "user:<id>" or "team:<id>".
+export type ProjectScope = "team" | "private" | "open"
+export type ProjectGrant = { principal: string; role: ProjectRole }
+export type ProjectAccess = { key: string; scope: ProjectScope; grants: ProjectGrant[]; role: ProjectRole; team_id: string | null; team_name: string }
+
+async function accessCall(key: string, init?: { method: "PUT"; body: unknown }): Promise<ProjectAccess> {
+  const response = await fetch(`/api/projects/${encodeURIComponent(key)}/access`, {
+    method: init?.method ?? "GET",
+    cache: "no-store",
+    headers: authHeaders(init ? { "content-type": "application/json" } : undefined),
+    ...(init ? { body: JSON.stringify(init.body) } : {}),
+  }).catch(() => null)
+  if (!response) throw new Error("Couldn't reach the board. Check your connection and try again.")
+  const body = (await response.json().catch(() => null)) as (ProjectAccess & { error?: { message?: string } }) | null
+  if (!response.ok || !body) throw new Error(body?.error?.message ?? "Couldn't load who this project is shared with")
+  return body
+}
+
+export const loadProjectAccess = (key: string) => accessCall(key)
+export const saveProjectAccess = (key: string, access: { scope: ProjectScope; grants: ProjectGrant[] }) => accessCall(key, { method: "PUT", body: access })
 
 export async function saveProjectApproval(key: string, approval: ApprovalMode) {
   const response = await fetch("/api/board", {

@@ -240,6 +240,8 @@ function projectFrom(value: unknown, team: string, users: NamedUser[], agents: N
     created_at: new Date(iso(project.created_at, "now")),
     ...(project.archived === true ? { archived: true } : {}),
     ...(project.approval === "off" || project.approval === "agents" || project.approval === "everyone" ? { approval: project.approval } : {}),
+    ...(project.my_role === "viewer" || project.my_role === "editor" || project.my_role === "manager" ? { my_role: project.my_role } : {}),
+    ...(project.shared === true ? { shared: true } : {}),
   }
 }
 

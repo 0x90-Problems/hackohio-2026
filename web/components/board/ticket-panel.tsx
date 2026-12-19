@@ -86,6 +86,7 @@ const clampWidth = (width: number) =>
 // back to the board. On narrow screens it slides in over the board as a sheet instead.
 export function TicketPanelFromUrl({
   projectKey,
+  viewOnly = false,
   tickets,
   categories,
   tagSuggestions,
@@ -95,6 +96,8 @@ export function TicketPanelFromUrl({
   ...actions
 }: {
   projectKey: string
+  // Shared with you to view: everything shows, nothing can be changed.
+  viewOnly?: boolean
   tickets: Ticket[]
   categories: Category[]
   tagSuggestions: string[]
@@ -114,6 +117,9 @@ export function TicketPanelFromUrl({
   const detail = ticket ? (
     // Files on comments are looked up in Folders as the viewer, a page of chips at a time.
     <div className="@container">
+    {viewOnly ? <p className="border-b bg-muted/40 px-6 py-2 text-xs text-muted-foreground">You can view this project but not change it.</p> : null}
+    {/* A disabled fieldset turns every control inside off at once; links keep working. */}
+    <fieldset disabled={viewOnly} className="contents">
     <AttachmentsProvider>
       <TicketDetail
         // A fresh detail (and comment draft) for each ticket.
@@ -127,6 +133,7 @@ export function TicketPanelFromUrl({
         {...actions}
       />
     </AttachmentsProvider>
+    </fieldset>
     </div>
   ) : null
 
