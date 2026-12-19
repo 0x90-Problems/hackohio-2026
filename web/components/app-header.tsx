@@ -28,6 +28,7 @@ import { whiteboardEnabled } from "@/lib/whiteboard-api"
 import { keepYes } from "@/lib/service-check"
 import { Logo } from "@/components/logo"
 import { OrgSwitcher } from "@/components/org/org-switcher"
+import { NotificationsBell } from "@/components/notifications-bell"
 import { multiOrgOn } from "@/lib/org-choice"
 import { cn } from "@/lib/utils"
 import { HumanAvatar } from "@/components/actor-badge"
@@ -261,9 +262,10 @@ export function AppHeader({ navTrigger = false }: { navTrigger?: boolean } = {})
           </NavigationMenuList>
         </NavigationMenu>
 
-        {/* Right: several orgs' org and team switcher, then the current user */}
+        {/* Right: several orgs' org and team switcher, notifications, then the current user */}
         <div className="col-start-3 flex min-w-0 items-center justify-end gap-1">
           {multiOrgOn() ? <OrgSwitcher /> : null}
+          <NotificationsBell />
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" className="gap-2" title={name}>

@@ -1,4 +1,4 @@
-import { DEFAULT_CATEGORIES } from "@/lib/categories"
+import { CATEGORY_COLORS, DEFAULT_CATEGORIES } from "@/lib/categories"
 import { checkBlock } from "@/lib/a2ui-block"
 import { fieldDefsOf } from "@/lib/table-fields"
 import { attachmentsFrom } from "@/lib/comment-files"
@@ -208,7 +208,9 @@ function categoriesFrom(value: unknown): Project["categories"] {
     const slug = text(column?.slug)
     const name = text(column?.name)
     if (!column || !slug || !name) return []
-    const color = text(column.color) ?? "gray"
+    // A colour this app doesn't know (an older or newer board) shows gray rather than breaking the page.
+    const raw = text(column.color) ?? "gray"
+    const color = raw in CATEGORY_COLORS ? raw : "gray"
     return [{
       slug,
       name,
