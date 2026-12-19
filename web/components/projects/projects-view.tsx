@@ -103,6 +103,8 @@ export function ProjectsView() {
   const onTeam = (p: { team: string }) => p.team === team || (orgTeamId !== undefined && p.team === orgTeamId)
   const shown = projects.filter((p) => onTeam(p) && !p.archived)
   const archived = projects.filter((p) => onTeam(p) && p.archived)
+  // Other teams' projects shared with you (or open to the organization).
+  const sharedWithMe = projects.filter((p) => p.shared && !onTeam(p) && !p.archived)
 
   return (
     <main className="mx-auto flex max-w-screen-xl flex-col gap-6 px-4 py-6">
@@ -153,6 +155,24 @@ export function ProjectsView() {
                   onSelect: () => router.push(`/projects/${p.key}/board`),
                 })),
               },
+              ...(sharedWithMe.length
+                ? [
+                    {
+                      heading: "Shared with me",
+                      items: sharedWithMe.map((p) => ({
+                        value: p.key,
+                        keywords: [p.name, p.description ?? ""],
+                        label: (
+                          <>
+                            <span className="shrink-0 font-mono text-xs text-muted-foreground">{p.key}</span>
+                            <span className="truncate">{p.name}</span>
+                          </>
+                        ),
+                        onSelect: () => router.push(`/projects/${p.key}/board`),
+                      })),
+                    },
+                  ]
+                : []),
             ]}
           />
           {/* A project needs a team to go on, and they have none to pick. */}
@@ -172,6 +192,21 @@ export function ProjectsView() {
           ))}
         </AnimatePresence>
       </div>
+
+      {sharedWithMe.length > 0 && (
+        <section aria-labelledby="shared-projects" className="flex flex-col gap-3">
+          <h2 id="shared-projects" className="text-lg font-semibold tracking-tight">
+            Shared with me
+          </h2>
+          <div className="grid auto-rows-fr gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <AnimatePresence initial={true}>
+              {sharedWithMe.map((project, index) => (
+                <ProjectCard key={project.key} project={project} index={index} />
+              ))}
+            </AnimatePresence>
+          </div>
+        </section>
+      )}
     </main>
   )
 }
@@ -218,6 +253,7 @@ function ProjectCard({ project, index }: { project: Project; index: number }) {
               <Badge variant="outline" className="font-mono">
                 {project.key}
               </Badge>
+              {project.my_role === "viewer" && <Badge variant="outline">View only</Badge>}
               <span className="text-xs text-muted-foreground">
                 {timeAgo(project.created_at) === "just now"
                   ? "created just now"

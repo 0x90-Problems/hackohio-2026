@@ -43,7 +43,8 @@ export function TicketCard({
 }: {
   ticket: Ticket
   isNew?: boolean
-  onDelete: (ticketKey: string) => void
+  // Absent when you can only view the project: no delete button.
+  onDelete?: (ticketKey: string) => void
   counts?: CardCounts
   // Shown in the ticket panel right now.
   open?: boolean
@@ -116,11 +117,13 @@ export function TicketCard({
           </div>
         )}
       </Link>
-      <DeleteCardButton
-        ticketKey={ticket.key}
-        onDelete={onDelete}
-        className="absolute top-2 right-2 z-10"
-      />
+      {onDelete ? (
+        <DeleteCardButton
+          ticketKey={ticket.key}
+          onDelete={onDelete}
+          className="absolute top-2 right-2 z-10"
+        />
+      ) : null}
     </div>
   )
 }

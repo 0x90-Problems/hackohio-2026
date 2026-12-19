@@ -19,6 +19,8 @@ function refreshedProject(local: Project, remote: Project): Project {
     Boolean(local.unassigned) === Boolean(remote.unassigned) &&
     Boolean(local.archived) === Boolean(remote.archived) &&
     local.approval === remote.approval &&
+    local.my_role === remote.my_role &&
+    Boolean(local.shared) === Boolean(remote.shared) &&
     columnsOf(local) === columnsOf(remote)
   if (same) return local
   const next: Project = { ...local, name: remote.name, team: remote.team, categories: remote.categories }
@@ -26,7 +28,11 @@ function refreshedProject(local: Project, remote: Project): Project {
   delete next.unassigned
   delete next.archived
   delete next.approval
+  delete next.my_role
+  delete next.shared
   if (remote.approval) next.approval = remote.approval
+  if (remote.my_role) next.my_role = remote.my_role
+  if (remote.shared) next.shared = true
   if (remote.description) next.description = remote.description
   if (remote.unassigned) next.unassigned = true
   if (remote.archived) next.archived = true

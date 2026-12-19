@@ -9,6 +9,7 @@ import { toast } from "sonner"
 import {
   ArrowRightIcon,
   ChevronLeftIcon,
+  EyeIcon,
   ChevronRightIcon,
   ExternalLinkIcon,
   Link2Icon,
@@ -30,6 +31,7 @@ import { TicketPanelFromUrl, ticketHref, useOpenTicketKey } from "@/components/b
 import { type Action, ActionsButton, RightClickActions } from "@/components/action-menu"
 import type { Ticket } from "@/lib/types"
 import { InlineEdit } from "@/components/inline-edit"
+import { Badge } from "@/components/ui/badge"
 import { useDragScroll } from "@/components/board/use-drag-scroll"
 import {
   filterProjectTickets,
@@ -89,6 +91,8 @@ export function BoardView({ projectKey }: { projectKey: string }) {
     (e) => projectKeyOf(e.ticket_key) === projectKey
   )
 
+  // Shared with you to view: no new tickets, moves or edits (the board refuses them too).
+  const viewOnly = project?.my_role === "viewer"
   const layout = project ? resolvedProjectLayout(project) : undefined
   // Picked in the left navigation's project section.
   const view = useProjectView(projectKey, layout)
@@ -119,8 +123,9 @@ export function BoardView({ projectKey }: { projectKey: string }) {
     )
   }
 
-  // What you can do with a card: right-click it.
-  const ticketActions = (ticket: Ticket): Action[] => [
+  // What you can do with a card: right-click it. Viewers can open it and copy its link.
+  const ticketActions = (ticket: Ticket): Action[] => allTicketActions(ticket).filter((action) => !viewOnly || action.key === "open" || action.key === "copy")
+  const allTicketActions = (ticket: Ticket): Action[] => [
     { key: "open", label: "Open", icon: ExternalLinkIcon, onSelect: () => router.push(ticketHref(ticket.key), { scroll: false }) },
     {
       key: "move",
@@ -152,7 +157,7 @@ export function BoardView({ projectKey }: { projectKey: string }) {
     },
   ]
   // A column's ⋯ menu and its right-click menu.
-  const columnActions = (category: Category, index: number): Action[] => [
+  const columnActions = (category: Category, index: number): Action[] => viewOnly ? [] : [
     { key: "edit", label: "Rename or recolor", icon: PencilIcon, onSelect: () => setEditing({ kind: "edit", category }) },
     { key: "left", label: "Move left", icon: ChevronLeftIcon, disabled: index === 0, onSelect: () => store.moveCategory(projectKey, category.slug, index - 1) },
     { key: "right", label: "Move right", icon: ChevronRightIcon, disabled: index === categories.length - 1, onSelect: () => store.moveCategory(projectKey, category.slug, index + 1) },
@@ -194,7 +199,7 @@ export function BoardView({ projectKey }: { projectKey: string }) {
             </Breadcrumb>
             {/* Switching projects and the project's settings live in the left navigation. */}
             <h1 className="flex min-w-0 items-center gap-2 text-3xl font-semibold tracking-tight">
-              <InlineEdit value={project.name} label="project name" maxLength={80} wrap onSave={(name) => void store.renameProject(projectKey, name)} />
+              <InlineEdit value={project.name} label="project name" maxLength={80} wrap canEdit={(project.my_role ?? "manager") === "manager"} onSave={(name) => void store.renameProject(projectKey, name)} />
               {project.archived ? (
                 <span className="text-base font-normal text-muted-foreground">Archived</span>
               ) : null}
@@ -249,18 +254,26 @@ export function BoardView({ projectKey }: { projectKey: string }) {
               <ToggleGroupItem value="humans">Humans</ToggleGroupItem>
               <ToggleGroupItem value="agents">Agents</ToggleGroupItem>
             </ToggleGroup>
-            <Button
-              variant="outline"
-              onClick={() => setEditing({ kind: "create" })}
-            >
-              <PlusIcon data-icon="inline-start" aria-hidden="true" />
-              New category
-            </Button>
-            <NewTicketDialog
-              categories={categories}
-              tagSuggestions={tagSuggestions}
-              onCreate={(input) => void store.createTicket(projectKey, input).catch(() => {})}
-            />
+            {viewOnly ? (
+              <Badge variant="outline" title="It was shared with you to view. Ask one of its managers for edit access.">
+                <EyeIcon aria-hidden="true" /> View only
+              </Badge>
+            ) : (
+              <>
+                <Button
+                  variant="outline"
+                  onClick={() => setEditing({ kind: "create" })}
+                >
+                  <PlusIcon data-icon="inline-start" aria-hidden="true" />
+                  New category
+                </Button>
+                <NewTicketDialog
+                  categories={categories}
+                  tagSuggestions={tagSuggestions}
+                  onCreate={(input) => void store.createTicket(projectKey, input).catch(() => {})}
+                />
+              </>
+            )}
           </div>
         </div>
 
@@ -373,7 +386,8 @@ export function BoardView({ projectKey }: { projectKey: string }) {
                           {/* Drag the grip to reorder columns; arrow keys move it too. */}
                           <button
                             type="button"
-                            draggable
+                            draggable={!viewOnly}
+                            disabled={viewOnly}
                             aria-label={`Reorder ${category.name} (arrow keys move it)`}
                             title="Drag to reorder"
                             onDragStart={(e) => {
@@ -396,6 +410,7 @@ export function BoardView({ projectKey }: { projectKey: string }) {
                             label={`section ${category.name}`}
                             maxLength={60}
                             className="min-w-0 flex-1"
+                            canEdit={!viewOnly}
                             onSave={(name) => store.updateCategory(projectKey, category.slug, { name, color: category.color })}
                           />
                           {/* The count rolls to its new value */}
@@ -438,7 +453,7 @@ export function BoardView({ projectKey }: { projectKey: string }) {
                               {/* Plain div for native drag and drop; motion uses its own drag props */}
                               <RightClickActions actions={ticketActions(ticket)}>
                               <div
-                                draggable
+                                draggable={!viewOnly}
                                 onDragStart={(e) => {
                                   e.dataTransfer.setData(
                                     TICKET_DRAG_TYPE,
@@ -453,7 +468,7 @@ export function BoardView({ projectKey }: { projectKey: string }) {
                                 }}
                                 className="cursor-grab active:cursor-grabbing"
                               >
-                                <TicketCard ticket={ticket} isNew={isNew} onDelete={store.deleteTicket} counts={counts.get(ticket.key)} open={ticket.key === openKey} />
+                                <TicketCard ticket={ticket} isNew={isNew} onDelete={viewOnly ? undefined : store.deleteTicket} counts={counts.get(ticket.key)} open={ticket.key === openKey} />
                               </div>
                               </RightClickActions>
                             </motion.div>
@@ -528,6 +543,7 @@ export function BoardView({ projectKey }: { projectKey: string }) {
 
     <TicketPanelFromUrl
       projectKey={projectKey}
+      viewOnly={viewOnly}
       tickets={tickets}
       categories={categories}
       tagSuggestions={tagSuggestions}

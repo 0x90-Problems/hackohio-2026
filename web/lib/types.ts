@@ -85,7 +85,13 @@ export type Project = {
   archived?: boolean
   // Who needs a person's approval to close a ticket. The board always fills it in.
   approval?: ApprovalMode
+  // Your role on it (organizations only): viewers read, editors change tickets, managers also rename and share.
+  my_role?: ProjectRole
+  // You see it because it was shared with you (or is open), not through your team.
+  shared?: boolean
 }
+
+export type ProjectRole = "viewer" | "editor" | "manager"
 
 // A board column. Tickets point at one through `status` (the category slug).
 // The four TICKET_STATUS words are the starting categories; people can add more.

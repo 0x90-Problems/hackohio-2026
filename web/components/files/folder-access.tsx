@@ -92,7 +92,7 @@ function problemWith(form: Form, orgId: string | null): string | null {
   return null
 }
 
-function useDirectory() {
+export function useDirectory() {
   const orgs = useOrgs()
   const people = useOrgPeople()
   const org = orgs.status === "ready" ? orgs.org : null
@@ -214,7 +214,7 @@ function AccessFields({
   )
 }
 
-function RoleSelect({ label, value, roles = ROLES, onChange }: { label: string; value: Role; roles?: Role[]; onChange: (role: Role) => void }) {
+export function RoleSelect({ label, value, roles = ROLES, onChange }: { label: string; value: Role; roles?: Role[]; onChange: (role: Role) => void }) {
   return (
     <select
       aria-label={label}
@@ -231,7 +231,7 @@ function RoleSelect({ label, value, roles = ROLES, onChange }: { label: string; 
   )
 }
 
-function GrantList({
+export function GrantList({
   title,
   addLabel,
   options,
