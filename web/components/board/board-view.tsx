@@ -3,6 +3,7 @@
 import { useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { useRecordVisit } from "@/lib/recent"
 import { AnimatePresence, LayoutGroup, motion } from "motion/react"
 import { toast } from "sonner"
 import {
@@ -78,6 +79,8 @@ export function BoardView({ projectKey }: { projectKey: string }) {
   const store = useProjects()
   const router = useRouter()
   const project = store.projects.find((p) => p.key === projectKey)
+  useRecordVisit(project ? { kind: "project", id: projectKey, title: project.name, href: `/projects/${projectKey}/board`, detail: projectKey } : null)
+  useRecordVisit(project ? { kind: "project", id: projectKey, title: project.name, href: `/projects/${projectKey}/board`, detail: projectKey } : null)
   const categories = store.categoriesOf(projectKey)
   const tickets = store.tickets.filter(
     (t) => projectKeyOf(t.key) === projectKey

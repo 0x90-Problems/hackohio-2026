@@ -50,6 +50,7 @@ import { mergeLines, missingVersions } from "@/lib/docs-merge"
 import { type Crumb, docHref, type Folder, folderHref, FoldersError, foldersApi, foldersWorkspace, setFoldersWorkspace } from "@/lib/folders-api"
 import { cleanPageName, nextUntitled } from "@/lib/page-names"
 import { cn } from "@/lib/utils"
+import { useRecordVisit } from "@/lib/recent"
 
 const SAVED_CHECK_MS = 30_000
 const FIRST_CHECK_MS = 2_000 // long enough to hear who else is here
@@ -326,6 +327,8 @@ function Editor({ loaded, onRenamed }: { loaded: Loaded; onRenamed: () => void }
   const [mode, setMode] = useState<"view" | "edit">(() => (loaded.canEdit && !loaded.body.trim() ? "edit" : "view"))
   const editing = mode === "edit" && !readOnly
   const [note, setNote] = useState(loaded.note)
+  // In: the page or folder it sits in (the crumbs end with this page).
+  useRecordVisit({ kind: "document", id: note.id, title: note.name, href: docHref(note.id), detail: loaded.crumbs.at(-2)?.name })
   // Your role on this page (a save returns the page without it).
   const role = loaded.note.role
   const [renameAsked, setRenameAsked] = useState(0)

@@ -66,6 +66,7 @@ import { looksLikeMarkdown } from "@/lib/markdown-text"
 import { useTeamLabel } from "@/lib/use-orgs"
 import { isNoTeamError } from "@/lib/no-team"
 import { cn } from "@/lib/utils"
+import { useRecordVisit } from "@/lib/recent"
 import { NO_TEAM } from "@/shared/names"
 
 // Pushes say what changed, and polling catches anything they missed: often while the tab
@@ -214,6 +215,9 @@ export function ChatView() {
   const selected = useMemo(
     () => ws?.channels.find((c) => c.id === selectedId) ?? ws?.joinable.find((c) => c.id === selectedId) ?? null,
     [ws, selectedId]
+  )
+  useRecordVisit(
+    selected ? { kind: "channel", id: selected.id, title: channelLabel(selected), href: `/chat?c=${encodeURIComponent(selected.id)}`, detail: teamName || undefined } : null
   )
   const directory = useMemo(() => {
     const map = new Map<string, ChatPerson>()
