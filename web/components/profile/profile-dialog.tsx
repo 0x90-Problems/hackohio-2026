@@ -17,17 +17,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { chatApi } from "@/lib/chat-api"
+import { keepYes } from "@/lib/service-check"
 
 const OpenProfileContext = createContext<((userId: string) => void) | null>(
   null
 )
 
-// Chat may be off for the team; ask once per page load.
-let chatCheck: Promise<boolean> | null = null
-function chatEnabled() {
-  chatCheck ??= chatApi.enabled().catch(() => false)
-  return chatCheck
-}
+// Chat may be off for the team.
+const chatEnabled = keepYes(() => chatApi.enabled())
 
 // Lets any name or avatar open that person's profile in a popup.
 // Mounted once in app/layout.tsx, inside ProjectsProvider.

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 
 import { readSession } from "@/lib/board-auth"
+import { keepYes } from "@/lib/service-check"
 import type { Folder } from "@/lib/folders-api"
 import { teamFetch } from "@/lib/team-choice"
 
@@ -128,12 +129,8 @@ export const whiteboardApi = {
   },
 }
 
-// Whiteboards ship behind whiteboard.enabled; ask once per page load.
-let check: Promise<boolean> | null = null
-export function whiteboardEnabled() {
-  check ??= whiteboardApi.enabled()
-  return check
-}
+// Whiteboards ship behind whiteboard.enabled.
+export const whiteboardEnabled = keepYes(() => whiteboardApi.enabled())
 
 export function useWhiteboardEnabled() {
   const [on, setOn] = useState(false)
