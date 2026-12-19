@@ -1,9 +1,21 @@
 "use client"
 
+import { Fragment } from "react"
 import { type Editor, useEditorState } from "@tiptap/react"
 
 import {
+  BetweenHorizontalEndIcon,
+  BetweenHorizontalStartIcon,
+  BetweenVerticalEndIcon,
+  BetweenVerticalStartIcon,
   BoldIcon,
+  ChevronDownIcon,
+  Columns2Icon,
+  Grid2x2PlusIcon,
+  Grid2x2XIcon,
+  PanelTopIcon,
+  Rows2Icon,
+  Table2Icon,
   CodeIcon,
   Heading1Icon,
   Heading2Icon,
@@ -24,6 +36,13 @@ import {
   Undo2Icon,
 } from "@/components/icons"
 import { STARTER_DIAGRAM } from "@/components/docs/mermaid-block"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { cn } from "@/lib/utils"
 
 type Tool = {
@@ -31,6 +50,8 @@ type Tool = {
   keys?: string
   icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>
   active?: (e: Editor) => boolean
+  // Greyed out when this is true where the cursor is.
+  off?: (e: Editor) => boolean
   run: (e: Editor) => void
 }
 
@@ -78,6 +99,14 @@ const GROUPS: Tool[][] = [
       icon: WorkflowIcon,
       run: (e) => e.chain().focus().insertContent({ type: "codeBlock", attrs: { language: "mermaid" }, content: [{ type: "text", text: STARTER_DIAGRAM }] }).run(),
     },
+    {
+      label: "Table",
+      keys: "Tab moves between cells",
+      icon: Grid2x2PlusIcon,
+      // Markdown can't hold a table inside a table cell.
+      off: (e) => e.isActive("table"),
+      run: (e) => e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(),
+    },
     { label: "Divider", keys: "---", icon: MinusIcon, run: (e) => e.chain().focus().setHorizontalRule().run() },
     { label: "Page break", icon: ScissorsLineDashedIcon, run: (e) => e.chain().focus().insertContent([{ type: "pageBreak" }, { type: "paragraph" }]).run() },
   ],
@@ -89,6 +118,8 @@ const ALL = GROUPS.flat()
 export function EditorToolbar({ editor, disabled }: { editor: Editor; disabled?: boolean }) {
   // Re-render only when what's active under the cursor changes.
   const active = useEditorState({ editor, selector: ({ editor: e }) => ALL.map((tool) => Boolean(tool.active?.(e))) })
+  const off = useEditorState({ editor, selector: ({ editor: e }) => ALL.map((tool) => Boolean(tool.off?.(e))) })
+  const inTable = useEditorState({ editor, selector: ({ editor: e }) => e.isActive("table") })
   let index = 0
   return (
     <div
@@ -99,7 +130,8 @@ export function EditorToolbar({ editor, disabled }: { editor: Editor; disabled?:
       {GROUPS.map((group, g) => (
         <div key={g} className={cn("flex items-center gap-0.5", g > 0 && "border-l pl-1")}>
           {group.map((tool) => {
-            const pressed = active[index++]
+            const pressed = active[index]
+            const greyed = off[index++]
             const Icon = tool.icon
             return (
               <button
@@ -108,7 +140,7 @@ export function EditorToolbar({ editor, disabled }: { editor: Editor; disabled?:
                 title={tool.keys ? `${tool.label} (${tool.keys})` : tool.label}
                 aria-label={tool.label}
                 aria-pressed={tool.active ? pressed : undefined}
-                disabled={disabled}
+                disabled={disabled || greyed}
                 onMouseDown={(event) => event.preventDefault()} // keep the text selection
                 onClick={() => tool.run(editor)}
                 className={cn(
@@ -122,6 +154,58 @@ export function EditorToolbar({ editor, disabled }: { editor: Editor; disabled?:
           })}
         </div>
       ))}
+      {inTable ? <TableMenu editor={editor} disabled={disabled} /> : null}
+    </div>
+  )
+}
+
+type Chain = ReturnType<Editor["chain"]>
+type TableAction = { label: string; icon: Tool["icon"]; step: (chain: Chain) => Chain; destructive?: boolean; separatorBefore?: boolean }
+
+const TABLE_ACTIONS: TableAction[] = [
+  { label: "Add row above", icon: BetweenHorizontalStartIcon, step: (c) => c.addRowBefore() },
+  { label: "Add row below", icon: BetweenHorizontalEndIcon, step: (c) => c.addRowAfter() },
+  { label: "Add column left", icon: BetweenVerticalStartIcon, step: (c) => c.addColumnBefore() },
+  { label: "Add column right", icon: BetweenVerticalEndIcon, step: (c) => c.addColumnAfter() },
+  { label: "Header row on or off", icon: PanelTopIcon, separatorBefore: true, step: (c) => c.toggleHeaderRow() },
+  { label: "Delete row", icon: Rows2Icon, separatorBefore: true, destructive: true, step: (c) => c.deleteRow() },
+  { label: "Delete column", icon: Columns2Icon, destructive: true, step: (c) => c.deleteColumn() },
+  { label: "Delete table", icon: Grid2x2XIcon, destructive: true, step: (c) => c.deleteTable() },
+]
+
+// Rows and columns for the table the cursor is in. Shown only while it's in one.
+function TableMenu({ editor, disabled }: { editor: Editor; disabled?: boolean }) {
+  return (
+    <div className="flex items-center border-l pl-1">
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          disabled={disabled}
+          onMouseDown={(event) => event.preventDefault()} // keep the cursor in the cell
+          className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none data-[state=open]:bg-muted data-[state=open]:text-foreground"
+        >
+          <Table2Icon className="size-4" aria-hidden />
+          Table
+          <ChevronDownIcon className="size-3.5" aria-hidden />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" onCloseAutoFocus={(event) => event.preventDefault()}>
+          {TABLE_ACTIONS.map((action) => {
+            const Icon = action.icon
+            return (
+              <Fragment key={action.label}>
+                {action.separatorBefore ? <DropdownMenuSeparator /> : null}
+                <DropdownMenuItem
+                  variant={action.destructive ? "destructive" : "default"}
+                  disabled={!action.step(editor.can().chain()).run()}
+                  onSelect={() => action.step(editor.chain().focus()).run()}
+                >
+                  <Icon aria-hidden />
+                  {action.label}
+                </DropdownMenuItem>
+              </Fragment>
+            )
+          })}
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   )
 }

@@ -86,4 +86,13 @@ export {
   LayoutTemplate as LayoutTemplateIcon,
   X as XIcon,
   XCircle as XCircleIcon,
+  Grid2x2Plus as Grid2x2PlusIcon,
+  Grid2x2X as Grid2x2XIcon,
+  BetweenHorizontalStart as BetweenHorizontalStartIcon,
+  BetweenHorizontalEnd as BetweenHorizontalEndIcon,
+  BetweenVerticalStart as BetweenVerticalStartIcon,
+  BetweenVerticalEnd as BetweenVerticalEndIcon,
+  Rows2 as Rows2Icon,
+  Columns2 as Columns2Icon,
+  PanelTop as PanelTopIcon,
 } from "lucide-react"
