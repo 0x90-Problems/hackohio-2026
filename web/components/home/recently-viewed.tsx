@@ -32,9 +32,9 @@ export function RecentlyViewed() {
   const now = new Date()
   return (
     <div className="w-full max-w-5xl pt-6 text-left duration-300 animate-in fade-in">
-      <h2 className="mb-3 text-xs font-medium tracking-wide text-white/75 uppercase">Recently viewed</h2>
-      {/* One row that scrolls sideways when the cards don't fit. */}
-      <ul className="-mx-1 flex snap-x gap-3 overflow-x-auto px-1 pt-1 pb-2 [scrollbar-width:thin]">
+      <h2 className="mb-3 text-center text-xs font-medium tracking-wide text-white/75 uppercase">Recently viewed</h2>
+      {/* One row, centered under the buttons; as wide as its cards, and it scrolls sideways when they don't fit. */}
+      <ul className="mx-auto flex w-max max-w-full snap-x gap-3 overflow-x-auto px-1 pt-1 pb-2 [scrollbar-width:thin]">
         {items.map((item) => {
           const kind = KINDS[item.kind] ?? KINDS.document
           const Icon = kind.icon
