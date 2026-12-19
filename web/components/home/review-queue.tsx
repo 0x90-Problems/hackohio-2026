@@ -20,6 +20,8 @@ import { cn } from "@/lib/utils"
 export type QueueItem = { ticket: Ticket; approval: boolean }
 
 const LATEST_COMMENTS = 2
+// How many the list shows at once; stepping past them turns its page.
+const LIST_PAGE = 8
 
 /**
  * Everything waiting on you, one at a time: a list on the left, a brief of the chosen ticket on
@@ -34,16 +36,23 @@ export function ReviewQueue({ items, open, onOpenChange }: { items: QueueItem[];
   const found = items.findIndex((item) => item.ticket.key === chosen.key)
   const index = found >= 0 ? found : Math.min(chosen.index, items.length - 1)
   const current = items[index]
+  // The list's page: follows the chosen one, and its arrows browse on their own.
+  const [page, setPage] = useState(0)
+  const pages = Math.max(1, Math.ceil(items.length / LIST_PAGE))
+  const shownPage = Math.min(page, pages - 1)
   const choose = (at: number) => {
     const item = items[at]
-    if (item) setChosen({ key: item.ticket.key, index: at })
+    if (!item) return
+    setChosen({ key: item.ticket.key, index: at })
+    setPage(Math.floor(at / LIST_PAGE))
   }
   const go = (step: number) => choose((index + step + items.length) % items.length)
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
+      {/* One fixed size, so it doesn't jump between short and long tickets; the brief scrolls inside. */}
       <DialogContent
-        className="grid max-h-[85svh] grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden p-0 sm:max-w-4xl"
+        className="grid h-[min(85svh,42rem)] grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden p-0 sm:max-w-4xl"
         onKeyDown={(event) => {
           // Arrow keys step through, unless you're typing a reason.
           if ((event.target as HTMLElement).closest("textarea, input")) return
@@ -63,13 +72,14 @@ export function ReviewQueue({ items, open, onOpenChange }: { items: QueueItem[];
           <p className="p-8 text-center text-sm text-muted-foreground">Nothing is waiting on you. Nice.</p>
         ) : (
           <div className="grid min-h-0 md:grid-cols-[16rem_minmax(0,1fr)]">
-            <ul aria-label="Waiting on you" className="hidden min-h-0 overflow-y-auto border-r p-2 md:block">
-              {items.map((item, at) => (
+            <div className="hidden min-h-0 flex-col border-r md:flex">
+            <ul aria-label="Waiting on you" className="min-h-0 flex-1 overflow-y-auto p-2">
+              {items.slice(shownPage * LIST_PAGE, (shownPage + 1) * LIST_PAGE).map((item, offset) => (
                 <li key={item.ticket.key}>
                   <button
                     type="button"
                     aria-current={item === current ? "true" : undefined}
-                    onClick={() => choose(at)}
+                    onClick={() => choose(shownPage * LIST_PAGE + offset)}
                     className={cn(
                       "flex w-full flex-col gap-0.5 rounded-md px-2 py-2 text-left text-sm transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none",
                       item === current && "bg-muted"
@@ -84,6 +94,20 @@ export function ReviewQueue({ items, open, onOpenChange }: { items: QueueItem[];
                 </li>
               ))}
             </ul>
+            {pages > 1 ? (
+              <nav aria-label="List pages" className="flex items-center justify-between gap-2 border-t px-2 py-1.5 text-xs text-muted-foreground">
+                <Button variant="ghost" size="icon" className="size-7" aria-label="Previous page" disabled={shownPage === 0} onClick={() => setPage(shownPage - 1)}>
+                  <ChevronLeftIcon aria-hidden="true" />
+                </Button>
+                <span className="tabular-nums">
+                  {shownPage * LIST_PAGE + 1}–{Math.min(items.length, (shownPage + 1) * LIST_PAGE)} of {items.length}
+                </span>
+                <Button variant="ghost" size="icon" className="size-7" aria-label="Next page" disabled={shownPage === pages - 1} onClick={() => setPage(shownPage + 1)}>
+                  <ChevronRightIcon aria-hidden="true" />
+                </Button>
+              </nav>
+            ) : null}
+            </div>
             <Brief key={current.ticket.key} item={current} position={`${index + 1} of ${items.length}`} onStep={go} onDone={() => onOpenChange(false)} />
           </div>
         )}
