@@ -3,7 +3,7 @@
 // One list of actions for an item, shown two ways: the ⋯ button (ActionsButton) and a right-click
 // menu on the item itself (RightClickActions). Define the actions once so both stay the same.
 
-import type { ComponentType, ReactNode, SVGProps } from "react"
+import { type ComponentType, type ReactNode, type SVGProps, useRef } from "react"
 
 import { MoreHorizontalIcon } from "@/components/icons"
 import { Button } from "@/components/ui/button"
@@ -40,6 +40,9 @@ export type Action = {
   separatorBefore?: boolean
   // A submenu (for example "Move to" with each column).
   items?: Action[]
+  // Opens something that takes focus itself (an inline name box). From the ⋯ button it runs once the
+  // menu has closed, and focus isn't handed back to the button.
+  movesFocus?: boolean
 }
 
 type Parts = {
@@ -65,7 +68,7 @@ const CONTEXT: Parts = {
   SubContent: ContextMenuSubContent,
 }
 
-function Items({ actions, parts }: { actions: Action[]; parts: Parts }) {
+function Items({ actions, parts, onPick }: { actions: Action[]; parts: Parts; onPick?: (action: Action) => void }) {
   const { Item, Separator, Sub, SubTrigger, SubContent } = parts
   return actions.map((action, index) => {
     const Icon = action.icon
@@ -80,7 +83,7 @@ function Items({ actions, parts }: { actions: Action[]; parts: Parts }) {
               {action.label}
             </SubTrigger>
             <SubContent>
-              <Items actions={action.items} parts={parts} />
+              <Items actions={action.items} parts={parts} onPick={onPick} />
             </SubContent>
           </Sub>
         </span>
@@ -89,7 +92,14 @@ function Items({ actions, parts }: { actions: Action[]; parts: Parts }) {
     return (
       <span key={action.key} className="contents">
         {separator}
-        <Item variant={action.destructive ? "destructive" : undefined} disabled={action.disabled} onSelect={action.onSelect}>
+        <Item
+          variant={action.destructive ? "destructive" : undefined}
+          disabled={action.disabled}
+          onSelect={() => {
+            onPick?.(action)
+            if (!(onPick && action.movesFocus)) action.onSelect?.()
+          }}
+        >
           {Icon ? <Icon aria-hidden="true" /> : null}
           {action.label}
         </Item>
@@ -111,16 +121,22 @@ export function ActionsButton({
   className?: string
   align?: "start" | "end"
 }) {
+  const picked = useRef<Action | null>(null)
   if (actions.length === 0) return null
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={(open) => open && (picked.current = null)}>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="icon" className={cn("size-8", className)} aria-label={label}>
           <MoreHorizontalIcon aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align={align}>
-        <Items actions={actions} parts={DROPDOWN} />
+      <DropdownMenuContent align={align} onCloseAutoFocus={(event) => {
+          const action = picked.current
+          if (!action?.movesFocus) return
+          event.preventDefault()
+          action.onSelect?.()
+        }}>
+        <Items actions={actions} parts={DROPDOWN} onPick={(action) => (picked.current = action)} />
       </DropdownMenuContent>
     </DropdownMenu>
   )

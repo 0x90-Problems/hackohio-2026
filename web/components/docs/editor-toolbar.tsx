@@ -50,6 +50,8 @@ type Tool = {
   keys?: string
   icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>
   active?: (e: Editor) => boolean
+  // Greyed out when this is true where the cursor is.
+  off?: (e: Editor) => boolean
   run: (e: Editor) => void
 }
 
@@ -101,6 +103,8 @@ const GROUPS: Tool[][] = [
       label: "Table",
       keys: "Tab moves between cells",
       icon: Grid2x2PlusIcon,
+      // Markdown can't hold a table inside a table cell.
+      off: (e) => e.isActive("table"),
       run: (e) => e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(),
     },
     { label: "Divider", keys: "---", icon: MinusIcon, run: (e) => e.chain().focus().setHorizontalRule().run() },
@@ -114,6 +118,7 @@ const ALL = GROUPS.flat()
 export function EditorToolbar({ editor, disabled }: { editor: Editor; disabled?: boolean }) {
   // Re-render only when what's active under the cursor changes.
   const active = useEditorState({ editor, selector: ({ editor: e }) => ALL.map((tool) => Boolean(tool.active?.(e))) })
+  const off = useEditorState({ editor, selector: ({ editor: e }) => ALL.map((tool) => Boolean(tool.off?.(e))) })
   const inTable = useEditorState({ editor, selector: ({ editor: e }) => e.isActive("table") })
   let index = 0
   return (
@@ -125,7 +130,8 @@ export function EditorToolbar({ editor, disabled }: { editor: Editor; disabled?:
       {GROUPS.map((group, g) => (
         <div key={g} className={cn("flex items-center gap-0.5", g > 0 && "border-l pl-1")}>
           {group.map((tool) => {
-            const pressed = active[index++]
+            const pressed = active[index]
+            const greyed = off[index++]
             const Icon = tool.icon
             return (
               <button
@@ -134,7 +140,7 @@ export function EditorToolbar({ editor, disabled }: { editor: Editor; disabled?:
                 title={tool.keys ? `${tool.label} (${tool.keys})` : tool.label}
                 aria-label={tool.label}
                 aria-pressed={tool.active ? pressed : undefined}
-                disabled={disabled}
+                disabled={disabled || greyed}
                 onMouseDown={(event) => event.preventDefault()} // keep the text selection
                 onClick={() => tool.run(editor)}
                 className={cn(

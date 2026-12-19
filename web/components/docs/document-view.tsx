@@ -641,7 +641,7 @@ function Editor({ loaded, onRenamed }: { loaded: Loaded; onRenamed: () => void }
           editing
             ? { key: "done", label: "Done editing", icon: CheckIcon, onSelect: finishEditing }
             : { key: "edit", label: "Edit", icon: PencilIcon, onSelect: () => setMode("edit") },
-          { key: "rename", label: "Rename…", icon: PencilIcon, onSelect: () => setRenameAsked((n) => n + 1) },
+          { key: "rename", label: "Rename…", icon: PencilIcon, movesFocus: true, onSelect: () => setRenameAsked((n) => n + 1) },
         ]
       : []),
     ...(role === "manager" ? [{ key: "share", label: "Share…", icon: UserPlusIcon, onSelect: () => setSharing(true) }] : []),
@@ -729,7 +729,7 @@ function Editor({ loaded, onRenamed }: { loaded: Loaded; onRenamed: () => void }
               <WifiOffIcon aria-hidden="true" /> Reconnecting… your edits are kept
             </Badge>
           ) : status === "off" ? (
-            <Badge variant="outline">Editing alone</Badge>
+            editing ? <Badge variant="outline">Editing alone</Badge> : null
           ) : (
             <Badge variant="outline">Connecting…</Badge>
           )}
