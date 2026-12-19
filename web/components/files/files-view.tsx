@@ -43,6 +43,7 @@ import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 import { timeAgo } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import { useRecordVisit } from "@/lib/recent"
 import {
   type Crumb,
   type Folder,
@@ -264,6 +265,10 @@ export function FilesView() {
     () => fetchView(folderId, showTrash, ws).then((view) => apply(viewKey, view)),
     [folderId, showTrash, ws, viewKey, apply]
   )
+
+  // A folder you opened (not the top level or the trash), once its name has loaded.
+  const here = loadedFor === viewKey && !showTrash && folderId !== ROOT ? crumbs[crumbs.length - 1] : undefined
+  useRecordVisit(here ? { kind: "folder", id: folderId, title: here.name, href: folderHref(folderId, ws), detail: crumbs[crumbs.length - 2]?.name ?? "Folders" } : null)
 
   const reload = useRef(load)
   useEffect(() => {

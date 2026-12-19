@@ -30,7 +30,8 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Skeleton } from "@/components/ui/skeleton"
 import { visibleAgentName } from "@/lib/agent-label"
-import { foldersApi, FoldersError, ROOT, setFoldersWorkspace, type Version } from "@/lib/folders-api"
+import { foldersApi, FoldersError, ROOT, setFoldersWorkspace, type Version, wsQuery } from "@/lib/folders-api"
+import { useRecordVisit } from "@/lib/recent"
 import type { Actor } from "@/lib/types"
 import { useBoardDirectory } from "@/lib/use-board-directory"
 import { type AgentActivity, type BoardInfo, type BoardSettings, type WireElement, WhiteboardError, whiteboardApi } from "@/lib/whiteboard-api"
@@ -96,6 +97,11 @@ export function BoardView({ boardId, workspace = null }: { boardId: string; work
   const account = useAuthUser()
   const { people, agents } = useBoardDirectory()
   const [info, setInfo] = useState<BoardInfo | null>(null)
+  useRecordVisit(
+    info
+      ? { kind: "whiteboard", id: boardId, title: info.board.name, href: `/boards/${encodeURIComponent(boardId)}${wsQuery(workspace)}` }
+      : null
+  )
   const [failure, setFailure] = useState<string | null>(null)
   const [status, setStatus] = useState<Status>("connecting")
   const [readOnly, setReadOnly] = useState(true)

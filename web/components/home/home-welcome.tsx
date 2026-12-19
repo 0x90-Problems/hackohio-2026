@@ -5,6 +5,7 @@ import Link from "next/link"
 import { useAuthUser } from "@/components/auth/auth-gate"
 import { useProjects } from "@/components/projects/projects-store"
 import { waitingOnYou } from "@/components/home/pending-actions"
+import { RecentlyViewed } from "@/components/home/recently-viewed"
 import { Button } from "@/components/ui/button"
 
 export function HomeWelcome() {
@@ -57,6 +58,7 @@ export function HomeWelcome() {
             <Link href="/agents/connect?from=%2F">Connect an agent</Link>
           </Button>
         </div>
+        <RecentlyViewed />
       </div>
     </section>
   )

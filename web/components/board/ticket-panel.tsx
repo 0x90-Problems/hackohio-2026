@@ -27,6 +27,7 @@ import { useOrgPeople } from "@/lib/use-org-people"
 import { useProjects } from "@/components/projects/projects-store"
 import { absoluteTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import { useRecordVisit } from "@/lib/recent"
 import { ActorBadge, AgentTag, HumanAvatar } from "@/components/actor-badge"
 import { ApprovalPanel } from "@/components/board/approval-panel"
 import { ChangeHistory, versionForComment, withCommentEvents } from "@/components/board/change-history"
@@ -104,6 +105,9 @@ export function TicketPanelFromUrl({
   const router = useRouter()
   const key = ticketKeyFromPath(usePathname())
   const ticket = tickets.find((t) => t.key === key)
+  useRecordVisit(
+    ticket ? { kind: "ticket", id: ticket.key, title: ticket.title, href: `/projects/${projectKey}/board/ticket/${ticket.key}`, detail: ticket.key } : null
+  )
   const wide = useSyncExternalStore(subscribeWide, () => window.matchMedia(WIDE_QUERY).matches, () => true)
   const close = () => router.push(`/projects/${projectKey}/board`, { scroll: false })
 

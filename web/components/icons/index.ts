@@ -86,6 +86,8 @@ export {
   LayoutTemplate as LayoutTemplateIcon,
   X as XIcon,
   XCircle as XCircleIcon,
+  Ticket as TicketIcon,
+  Hash as HashIcon,
   Grid2x2Plus as Grid2x2PlusIcon,
   Grid2x2X as Grid2x2XIcon,
   BetweenHorizontalStart as BetweenHorizontalStartIcon,
