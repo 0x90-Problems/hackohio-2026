@@ -24,7 +24,8 @@ import { clearSession, readSessionExpiry, readSessionUser, subscribeAuth } from 
 import { absoluteTime } from "@/lib/format"
 import { attentionCount, chatApi } from "@/lib/chat-api"
 import { foldersApi } from "@/lib/folders-api"
-import { useWhiteboardEnabled } from "@/lib/whiteboard-api"
+import { whiteboardEnabled } from "@/lib/whiteboard-api"
+import { keepYes } from "@/lib/service-check"
 import { Logo } from "@/components/logo"
 import { OrgSwitcher } from "@/components/org/org-switcher"
 import { multiOrgOn } from "@/lib/org-choice"
@@ -66,17 +67,9 @@ const SERVICES = [
   { label: "Whiteboard", description: "Draw live with people and agents", icon: PenToolIcon },
 ] as const
 
-// Folders ship behind files.folders.enabled and Chat behind chat.enabled; ask once per page load.
-let foldersCheck: Promise<boolean> | null = null
-function foldersEnabled() {
-  foldersCheck ??= foldersApi.enabled()
-  return foldersCheck
-}
-let chatCheck: Promise<boolean> | null = null
-function chatEnabled() {
-  chatCheck ??= chatApi.enabled()
-  return chatCheck
-}
+// Folders ship behind files.folders.enabled and Chat behind chat.enabled.
+const foldersEnabled = keepYes(() => foldersApi.enabled())
+const chatEnabled = keepYes(() => chatApi.enabled())
 
 // Pages that show without the header.
 const NO_HEADER = ["/login", "/signup"]
@@ -118,22 +111,24 @@ export function AppHeader({ navTrigger = false }: { navTrigger?: boolean } = {})
   const sessionEnds = useSyncExternalStore(subscribeAuth, readSessionExpiry, () => null)
   const [foldersOn, setFoldersOn] = useState(false)
   const [chatOn, setChatOn] = useState(false)
-  const whiteboardOn = useWhiteboardEnabled()
+  const [whiteboardOn, setWhiteboardOn] = useState(false)
+  // Bumped when the launcher opens, so a service that was off is asked about again.
+  const [asked, setAsked] = useState(0)
   const chatAttention = useChatAttention(chatOn && Boolean(sessionUser), pathname)
   const chatBadge = chatAttention > 99 ? "99+" : String(chatAttention)
 
+  // Again after signing in (the first ask can go out before the session exists) and on opening the launcher.
+  const signedInAs = sessionUser?._id ?? null
   useEffect(() => {
     let cancelled = false
-    void foldersEnabled().then((on) => {
-      if (!cancelled) setFoldersOn(on)
-    })
-    void chatEnabled().then((on) => {
-      if (!cancelled) setChatOn(on)
-    })
+    const set = (update: (on: boolean) => void) => (on: boolean) => !cancelled && update(on)
+    void foldersEnabled().then(set(setFoldersOn))
+    void chatEnabled().then(set(setChatOn))
+    void whiteboardEnabled().then(set(setWhiteboardOn))
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [signedInAs, asked])
 
   if (NO_HEADER.includes(pathname) || !sessionUser) return null
 
@@ -147,7 +142,7 @@ export function AppHeader({ navTrigger = false }: { navTrigger?: boolean } = {})
         {/* Left: the project navigation's button (project pages), app launcher + logo */}
         <div className="flex min-w-0 items-center gap-3">
           {navTrigger ? <SidebarTrigger aria-label="Show or hide the project navigation" /> : null}
-          <DropdownMenu>
+          <DropdownMenu onOpenChange={(open) => open && setAsked((n) => n + 1)}>
             <DropdownMenuTrigger asChild>
               <Button
                 variant="ghost"
